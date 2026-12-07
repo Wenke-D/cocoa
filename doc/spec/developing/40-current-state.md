@@ -12,8 +12,8 @@ each tick (§26.1); guarded writes, no queue (§26.2). Event-driven
 sync (§26.3). Notices (§26.4). The journal and the Events view, the
 activity bar with Explorer and Active Runs (§8, §11.1). The agent socket and the MCP binary (§43). The
 persisted arrangement (§32). Explorer, overview, start, run detail, campaign run
-detail, campaign child detail, report viewer for both formats, add and remove
-folder, cancel with confirmation. An electron-builder package.
+detail, campaign child detail, report viewer for both formats, cancel with
+confirmation. One window per open directory, found by scan (convention §5). An electron-builder package.
 
 **Outstanding**, roughly by what each one costs:
 
@@ -21,7 +21,7 @@ folder, cancel with confirmation. An electron-builder package.
   the IPC handlers in `index.ts` are covered only by the drive scenarios.
   Needs a component runner and an `index.ts` that lets a handler be called
   without `app.whenReady()`.
-- The agent interface has no unregistration and no event stream (§43.6).
+- The agent interface has no event stream (§43.6).
 - The query-interruption banner and a per-run retry.
 - Explorer and run filtering, search, the in-app theme toggle, Settings.
 - Open a report externally; report-viewer virtualisation.

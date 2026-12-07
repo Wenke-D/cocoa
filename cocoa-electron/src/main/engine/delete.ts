@@ -57,7 +57,7 @@ export function delete_run(job: Job, run_id: number): void {
  * resolvable member must itself be finished — a campaign can settle while a
  * member still runs (§9.1), and deleting a running record is exactly what
  * this refuses everywhere. A member that cannot be resolved — its job
- * unregistered, its record already gone — has nothing left to delete and
+ * no longer in the workspace, its record already gone — has nothing left to delete and
  * does not block the rest. A locked report (§7.3.3), the campaign's own or a
  * member's, keeps the whole fan-out until it is unlocked. A member's earlier
  * attempts (§8.5) were dispatched by the campaign too, and go with it on the

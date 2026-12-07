@@ -3,19 +3,18 @@ import type { JobManifest } from '../manifest'
 import type { RunRecord } from '../record'
 import { Runs } from '../runs'
 
-/** A registered job folder (§2): its manifest as last read, and its runs. */
+/** A job folder (§2): its manifest as last read, and its runs. */
 export class Job {
   /** The canonical folder path the job is keyed by. */
   readonly path: string
   /** `null` while `cocoa.toml` is unusable; `manifest_error` then says why (§4). */
-  manifest: JobManifest | null
+  manifest: JobManifest | null = null
   manifest_error: EngineError | null = null
   readonly runs: Runs<RunRecord>
 
-  constructor(folder: string, manifest: JobManifest | null = null) {
+  constructor(folder: string, closed: () => boolean) {
     this.path = folder
-    this.manifest = manifest
-    this.runs = new Runs(folder)
+    this.runs = new Runs(folder, closed)
   }
 
   /** The manifest, or the error standing in its place. */

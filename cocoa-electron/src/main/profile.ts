@@ -1,9 +1,9 @@
 // Which profile a launch runs: `--profile <name>` on its command line, or the
 // default profile without one. A profile is a cocoa of its own — data
-// directory, store, single-instance lock and agent socket — so two profiles
+// directory, session, single-instance lock and agent socket — so two profiles
 // run side by side, and the same one launched twice still hands over to the
-// one running. Experiment folders are not the profile's: two profiles that
-// register the same folder both act on it.
+// one running. Experiment folders are not the profile's: two profiles with
+// the same directory open both act on it.
 
 import type { Maybe } from '@shared/maybe'
 import { empty, some } from '@shared/maybe'

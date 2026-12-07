@@ -16,7 +16,7 @@
    manifest and spawned without a shell (`invoke.ts`).
 10. Do not trust a report's content. It renders in a sandboxed frame without
     `allow-same-origin` (§20).
-11. Do not trust `ui-state.json`. Everything loaded goes through `sanitize`
+11. Do not trust `session.json` or localStorage. Everything loaded goes through `sanitize`
     (§32).
 12. Do not create a permanent right-side inspector.
 13. Do not put the parameter field permanently on overview pages.

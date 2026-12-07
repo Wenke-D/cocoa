@@ -1,25 +1,20 @@
 // The main process is the server side of the classic Electron shape: it owns
-// the cocoa engine, runs the refresh loop that monitors jobs and campaigns, and
-// emits changes to the UI and the AI. The renderer bootstraps once, then
-// receives typed events.
+// one engine per open directory, runs the refresh loops that monitor jobs and
+// campaigns, and emits changes to the UI and the AI. Each renderer bootstraps
+// once, then receives typed events.
 //
 // This file is the process's lifetime and nothing else: what happens when the
 // app is ready, and what has to finish before it may quit. Each piece of state
 // lives with the module that owns it.
 
 import { app } from 'electron'
-import { restore_window_state, persist_window_state } from './shell/window_state'
+import { agent_host } from './agent/host'
 import { serve, socket_path } from './agent/serve'
-import * as operations from './bridge/operations'
-import { current_world, message_of, publish_cycle } from './bridge/publish'
-import { REFRESH_INTERVAL_MS, refresh_and_publish } from './bridge/refresh'
-import { engine } from './runtime'
+import { message_of } from './bridge/publish'
 import { register_ipc } from './bridge/ipc'
 import { boot } from './boot'
 import { build_menu } from './shell/menu'
-import { empty } from '@shared/maybe'
-import { create_window, focus_window, window_bounds } from './shell/window'
-import { AgentDeps } from './agent/answer'
+import { focus_any_window, open_and_focus, open_launch_windows } from './shell/windows'
 import { log_for } from './log'
 
 const log = log_for('index')
@@ -32,50 +27,7 @@ const log = log_for('index')
  */
 function start_agent_server(): void {
   const socket_file = socket_path(boot.profile)
-  const agent_server_input: AgentDeps = {
-    // Reads are answered from the model the window renders from, so they
-    // never wait on the engine — at most one pass old, which is what a read
-    // over a socket is anyway.
-    current_world,
-    // Writes take exactly the path a click takes: the same operation, the
-    // same publish. Only the trigger differs.
-    start: async (name, parameters) => {
-      const result = await operations.start_run(engine, name, parameters, 'agent')
-      publish_cycle(empty())
-      return result
-    },
-    // As the button does (`bridge/ipc.ts`): mark it due, publish, and ask
-    // for a tick rather than wait up to one.
-    rerun_report: (target) => {
-      const result = operations.rerun_report(engine, target)
-      publish_cycle(empty())
-      if (result.ok) {
-        void refresh_and_publish()
-      }
-      return result
-    },
-    // As the report row's Lock does (`bridge/ipc.ts`).
-    lock_report: (target) => {
-      const result = operations.lock_report(engine, target)
-      publish_cycle(empty())
-      return result
-    },
-    // As the Explorer's `+` does with the folder it picked (`bridge/ipc.ts`).
-    register: (folder) => {
-      const result = operations.add_folder(engine, folder)
-      publish_cycle(empty())
-      return result
-    },
-    // As the cancel modal's confirm does (`bridge/ipc.ts`): an accepted
-    // cancel has moved the run to `CANCELLING`, and the next poll settles it.
-    cancel: async (target) => {
-      const result = await operations.cancel(engine, target)
-      publish_cycle(empty())
-      return result
-    }
-  }
-
-  serve(socket_file, agent_server_input).then(
+  serve(socket_file, agent_host).then(
     (server) => {
       log.info('agent interface listening on', socket_file)
       // Fire and forget: the process is leaving, and the close needs no
@@ -92,29 +44,31 @@ function start_agent_server(): void {
   )
 }
 
-/** The window's whole launch sequence: the state its file kept — or the
- *  defaults when there is none — the window opened with it, and the geometry
- *  it actually got written back, at once and again by its close. The state
- *  stays in here: after launch, the window itself is the one to ask. */
-function launch_window(user_data_dir: string): void {
-  const restored = restore_window_state(user_data_dir)
-  create_window(restored, () => persist_window_state(window_bounds()))
-  persist_window_state(window_bounds())
+/** What a launch that finds cocoa running hands over to it. */
+interface HandedOver {
+  directories: string[]
 }
 
 /**
- * Whether this launch is the machine's one cocoa: the holder of the
+ * Whether this launch is the profile's one cocoa: the holder of the
  * single-instance lock.
  *
- * One cocoa instance per profile, by design: cocoa monitors the experiments
- * the user launches, and a second instance is useless for that. The lock
- * follows `userData`, which a named profile moves (`boot.ts`).
+ * One process per profile, by design: two would each keep an engine on the
+ * same directory (convention §5.3). The lock follows `userData`, which a named
+ * profile moves (`boot.ts`). The directories go as additional data because
+ * Chromium reorders the command line it forwards.
  */
-const is_first_one = app.requestSingleInstanceLock()
+const handed_over: HandedOver = { directories: boot.directories }
+const is_first_one = app.requestSingleInstanceLock(handed_over)
 if (is_first_one) {
-  app.on('second-instance', () => {
-    log.info('a second cocoa launched and quit; bringing this one to the front')
-    focus_window()
+  app.on('second-instance', (_event, _argv, _cwd, data) => {
+    const { directories } = data as HandedOver
+    log.info('a second cocoa launched and quit; it named', directories)
+    if (directories.length === 0) {
+      focus_any_window()
+      return
+    }
+    void app.whenReady().then(() => open_and_focus(directories))
   })
 } else {
   log.info('cocoa is already running; this launch quits')
@@ -144,16 +98,9 @@ void app.whenReady().then(() => {
 
   build_menu()
 
-  launch_window(boot.user_data)
-
-  void refresh_and_publish()
-  setInterval(() => void refresh_and_publish(), REFRESH_INTERVAL_MS)
+  open_launch_windows(boot.directories)
 
   start_agent_server()
-
-  app.on('will-quit', () => {
-    engine.abandon_launches()
-  })
 })
 
 /**

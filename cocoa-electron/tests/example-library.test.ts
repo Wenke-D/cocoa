@@ -1,7 +1,7 @@
-// End-to-end check of the bundled `examples/` library: registering the folders
-// and driving the engine through the mock scripts (launch, poll, campaign plan,
-// fan-out). No cluster needed — the same folders the user adds by picking
-// `examples/` in the Add Folder picker.
+// End-to-end check of the bundled `examples/` library: opening it as
+// a workspace and driving the engine through the mock scripts (launch, poll, campaign plan,
+// fan-out). No cluster needed — the same folders the user gets by opening
+// `examples/`.
 //
 // The folders are copied into a temp directory rather than driven in place,
 // so a test run leaves no `runs/` or `report/` behind in the repository.
@@ -33,8 +33,6 @@ function example_library(): string {
 function walk_folders(root: string): string[] {
   const found: string[] = []
   for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-    // The picker's scan skips hidden directories, and so does this, so that
-    // what the suite walks is what a user picking the folder would get.
     if (!entry.isDirectory() || entry.name.startsWith('.')) {
       continue
     }
@@ -49,17 +47,12 @@ function walk_folders(root: string): string[] {
 }
 
 describe('bundled example library', () => {
-  it('registers, launches, polls and fans out', async () => {
+  it('is found, launches, polls and fans out', async () => {
     const root = example_library()
-    const cocoa = engine(path.dirname(root))
+    const cocoa = engine(root)
 
     const solver = path.join(root, 'jobs/solver-gpu')
-    const flaky = path.join(root, 'jobs/flaky-solver')
-    const failing = path.join(root, 'jobs/failing-solver')
     const campaign = path.join(root, 'campaigns/nightly-benchmark')
-    for (const folder of [solver, flaky, failing, campaign]) {
-      cocoa.register(folder)
-    }
     expect(cocoa.jobs()).toHaveLength(3)
     expect(cocoa.campaigns()).toHaveLength(1)
 
@@ -111,9 +104,8 @@ describe('bundled example library', () => {
   // it broke — the run staying FAILED (§7.3.1).
   it('carries a failing job to FAILED with the cluster reason, and reports it', async () => {
     const root = example_library()
-    const cocoa = engine(path.dirname(root))
+    const cocoa = engine(root)
     const failing = path.join(root, 'jobs/failing-solver')
-    cocoa.register(failing)
 
     const run_id = await cocoa.start_job(
       failing,

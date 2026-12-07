@@ -3,11 +3,11 @@
 Two experiment folders that exist to be _driven_, not demonstrated: the
 automated suites copy them into a temp directory and run the engine against the
 copy. They are real folders with real executable scripts, so you can also
-register a copy and watch cocoa work on it by hand.
+open a copy and watch cocoa work on it by hand.
 
 They live here, beside the suites, rather than in the demonstration library at
-`examples/`. That library is a thing to be _shown_ — a user picks one of its
-folders in Add Folder and watches a run go by. These two are apparatus.
+`examples/`. That library is a thing to be _shown_ — a user opens it
+and watches a run go by. These two are apparatus.
 
 ## `job/` — manifest name `fixture-job`
 

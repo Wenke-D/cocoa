@@ -26,7 +26,7 @@ Three rules hold everywhere:
 | §2 | [`cocoa.toml` — a job](02-job-manifest.md) |
 | §3 | [`cocoa.toml` — a campaign](03-campaign-manifest.md) |
 | §4 | [Manifest validation](04-manifest-validation.md) |
-| §5 | [The private store](05-private-store.md) |
+| §5 | [The workspace](05-workspace.md) |
 | §6 | [Invocation rules](06-invocation-rules.md) |
 | §7 | [Job scripts](07-job-scripts.md) |
 | §8 | [Campaign scripts](08-campaign-scripts.md) |

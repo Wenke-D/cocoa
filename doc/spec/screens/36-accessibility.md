@@ -8,7 +8,6 @@ Required:
 - Maintain visible keyboard focus.
 - Use selectable text for IDs, paths, parameters, and reports.
 - Use clear destructive wording for Cancel.
-- Use `Remove from Explorer`, never `Delete Folder`.
 - Do not silently discard parameter drafts.
 - Do not hide query errors.
 

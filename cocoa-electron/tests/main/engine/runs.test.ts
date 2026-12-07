@@ -24,8 +24,6 @@ describe('run ids', () => {
     const first = job_folder(dir, 'first')
     const second = job_folder(dir, 'second')
     const cocoa = engine(dir)
-    cocoa.register(first)
-    cocoa.register(second)
 
     expect(await cocoa.start_job(first, { size: '1' }, { gpu: '0' }, 'human')).toBe(0)
     expect(await cocoa.start_job(first, { size: '1' }, { gpu: '0' }, 'human')).toBe(1)
@@ -56,7 +54,6 @@ describe('run ids', () => {
     )
 
     const cocoa = engine(dir)
-    cocoa.register(job)
     expect(await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')).toBe(1)
     await settle(cocoa)
 
@@ -70,7 +67,6 @@ describe('records are read once, at first sight', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'mixed-history')
     const cocoa = engine(dir)
-    cocoa.register(job)
     await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await cocoa.start_job(job, { size: '2' }, { gpu: '1' }, 'human')
     await settle(cocoa)
@@ -92,7 +88,6 @@ describe('records are read once, at first sight', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'edited-by-hand')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
 

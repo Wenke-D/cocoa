@@ -1,7 +1,7 @@
 // What survives quitting — and what deliberately does not. The renderer keeps
 // its layout (sidebar width, divider, report wrap) in localStorage, written
-// once as the page unloads; the main process keeps the window's geometry in
-// `window-state.json`. Where the user *was* survives nothing: every launch
+// once as the page unloads; the main process keeps the open folder and the
+// window's geometry in `session.json`. Where the user *was* survives nothing: every launch
 // opens on the Explorer with no experiment selected (§32) — a day later
 // nobody remembers where they were, and the page that helps is the list.
 
@@ -9,11 +9,14 @@ import fs from 'node:fs'
 
 /** The renderer's stored arrangement, as the page it runs in sees it. */
 async function stored_ui(page) {
-  const text = await page.evaluate(() => window.localStorage.getItem('ui-state'))
+  const text = await page.evaluate(() => {
+    const directory = new URLSearchParams(window.location.search).get('directory')
+    return window.localStorage.getItem(`ui-state:${directory}`)
+  })
   return text === null ? null : JSON.parse(text)
 }
 
-export async function run({ page, shot, log, wait_text, relaunch, window_state_path }) {
+export async function run({ page, shot, log, wait_text, relaunch, session_path, library }) {
   await wait_text('solver-gpu', 20_000)
 
   // Somewhere specific, and a sidebar that is visibly not default.
@@ -50,9 +53,10 @@ export async function run({ page, shot, log, wait_text, relaunch, window_state_p
   }
 
   // The main process's half: the geometry file the closing window wrote.
-  const window_state = JSON.parse(fs.readFileSync(window_state_path, 'utf8'))
+  const session = JSON.parse(fs.readFileSync(session_path, 'utf8'))
+  const window_state = session.windows[fs.realpathSync(library)]
   log('window state:', JSON.stringify(window_state))
-  if (typeof window_state.size?.width !== 'number') {
+  if (typeof window_state?.size?.width !== 'number') {
     throw new Error('the window geometry was not remembered')
   }
 

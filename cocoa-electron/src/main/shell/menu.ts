@@ -41,7 +41,9 @@ export function build_menu(): void {
         { role: 'paste' },
         { role: 'selectAll' }
       ]
-    }
+    },
+    // The open windows by name, and Close.
+    { role: 'windowMenu' }
   ]
 
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))

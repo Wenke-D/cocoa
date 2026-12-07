@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { World } from '@shared/world'
 import { empty_world } from '@shared/world'
-import type { AgentDeps } from '../../src/main/agent/answer'
+import type { AgentDeps, AgentHost } from '../../src/main/agent/answer'
 import { serve } from '../../src/main/agent/serve'
 
 export const FOLDER = '/exp/solver-gpu'
@@ -121,7 +121,6 @@ export function world(): World {
 export function deps(
   start?: AgentDeps['start'],
   rerun?: AgentDeps['rerun_report'],
-  register?: AgentDeps['register'],
   cancel?: AgentDeps['cancel'],
   lock?: AgentDeps['lock_report']
 ): AgentDeps {
@@ -130,8 +129,16 @@ export function deps(
     start: start ?? (async () => ({ ok: true, run_id: '7' })),
     rerun_report: rerun ?? (() => ({ ok: true })),
     lock_report: lock ?? (() => ({ ok: true })),
-    register: register ?? ((folder) => ({ ok: true, entity_id: folder, already: false })),
     cancel: cancel ?? (async () => ({ ok: true }))
+  }
+}
+
+/** An app with one workspace, which answers every request. */
+export function host(workspace: AgentDeps): AgentHost {
+  return {
+    directories: () => ['/exp'],
+    locate: () => ({ ok: true, deps: workspace }),
+    open: (directory) => ({ ok: true, directory, already: false, world: world() })
   }
 }
 
@@ -140,7 +147,8 @@ export function request(
   socket: string,
   method: string,
   route_path: string,
-  body?: string
+  body?: string,
+  headers: Record<string, string> = {}
 ): Promise<{
   status: number
   type: string | undefined
@@ -154,7 +162,7 @@ export function request(
         socketPath: socket,
         path: route_path,
         method,
-        headers: { 'Content-Type': 'application/json' }
+        headers: { 'Content-Type': 'application/json', ...headers }
       },
       (response) => {
         let text = ''
@@ -186,15 +194,11 @@ export async function ask(
   body = '',
   start?: AgentDeps['start'],
   rerun?: AgentDeps['rerun_report'],
-  register?: AgentDeps['register'],
   cancel?: AgentDeps['cancel'],
   lock?: AgentDeps['lock_report']
 ) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cocoa-ask-')))
-  const server = await serve(
-    path.join(dir, 'cocoa.sock'),
-    deps(start, rerun, register, cancel, lock)
-  )
+  const server = await serve(path.join(dir, 'cocoa.sock'), host(deps(start, rerun, cancel, lock)))
   try {
     const answer = await request(
       path.join(dir, 'cocoa.sock'),

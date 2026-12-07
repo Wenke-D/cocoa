@@ -3,14 +3,13 @@
 
 import type { Params } from '@shared/params'
 import type {
-  AddFolderResult,
   AttachmentsTarget,
   BootstrapPayload,
   CancelResult,
   CancelTarget,
   CocoaEvent,
   OpenAttachmentsResult,
-  RemoveFolderResult,
+  OpenFolderResult,
   ReplaceTarget,
   ReportResult,
   ReportTarget,
@@ -40,8 +39,7 @@ declare global {
       save_report(target: SaveReportTarget): Promise<SaveReportResult>
       open_attachments(target: AttachmentsTarget): Promise<OpenAttachmentsResult>
       visualize(target: VisualizeTarget): Promise<VisualizeResult>
-      add_folder(): Promise<AddFolderResult>
-      remove_folder(entity_id: string): Promise<RemoveFolderResult>
+      open_folder(): Promise<OpenFolderResult>
       refresh_now(): Promise<void>
       on_events(callback: (events: CocoaEvent[]) => void): () => void
     }

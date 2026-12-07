@@ -60,9 +60,10 @@ pub(crate) fn dispatch(method: &str, params: &Value) -> Result<Value, (i64, Stri
                  {MANUAL_RAW}: the rules you work by, and how an experiment's scripts and \
                  reports are written. Call cocoa_help first: it explains the tool and \
                  every operation. Responses carry file locations rather than file \
-                 contents — cocoa is local-only, so read those paths directly. cocoa must \
-                 be running (its window open) for these tools to answer; when it is not, \
-                 cocoa_launch opens it."
+                 contents — cocoa is local-only, so read those paths directly. Each cocoa \
+                 window shows the experiments of one folder, and your working directory \
+                 picks the window that answers. When cocoa is not running, or no window \
+                 matches, cocoa_open opens a folder."
             ),
         })),
         "ping" => Ok(json!({})),

@@ -55,18 +55,24 @@ fn serve_at(path: std::path::PathBuf) -> Stub {
     let handle = std::thread::spawn(move || {
         for stream in listener.incoming() {
             let Ok(mut stream) = stream else { break };
-            let Some((request, received)) = read_request(&mut stream) else {
+            let Some(request) = read_request(&mut stream) else {
                 // The connection Drop makes to unblock accept sends nothing.
                 break;
             };
-            let (status, body) = match request.as_str() {
+            let (status, body) = match request.route.as_str() {
                 "GET /jobs" => (200, json!([{ "name": "solver" }]).to_string()),
                 "POST /experiments/solver/runs" => (201, json!({ "run_id": "9" }).to_string()),
                 "POST /experiments/my%20solver/runs/9/cancel" => {
                     (202, json!({ "run_id": "9" }).to_string())
                 }
-                // Echoes what arrived, so the test sees the body cross intact.
-                "POST /experiments" => (201, json!({ "received": received }).to_string()),
+                "GET /help" => (200, json!({}).to_string()),
+                // Echoes the directory the request was made from.
+                "GET /campaigns" => (200, json!({ "from": request.directory }).to_string()),
+                // Opens whatever it is given, as a folder inside `/opened`.
+                "POST /workspaces" => (
+                    200,
+                    json!({ "directory": "/opened", "received": request.body }).to_string(),
+                ),
                 _ => (404, json!({ "error": "no such route" }).to_string()),
             };
             let _ = stream.write_all(
@@ -89,9 +95,17 @@ fn serve_at(path: std::path::PathBuf) -> Stub {
     }
 }
 
-/// `METHOD path` and the body, read whole so the write side is not answering
-/// into a half-read request.
-fn read_request(stream: &mut UnixStream) -> Option<(String, String)> {
+struct Request {
+    /// `METHOD path`.
+    route: String,
+    /// `X-Cocoa-Directory` as it arrived, or empty.
+    directory: String,
+    body: String,
+}
+
+/// One request, read whole so the write side is not answering into a
+/// half-read one.
+fn read_request(stream: &mut UnixStream) -> Option<Request> {
     let mut reader = BufReader::new(stream.try_clone().ok()?);
     let mut first = String::new();
     if reader.read_line(&mut first).ok()? == 0 {
@@ -102,6 +116,7 @@ fn read_request(stream: &mut UnixStream) -> Option<(String, String)> {
     let path = parts.next()?.to_owned();
 
     let mut length = 0usize;
+    let mut directory = String::new();
     loop {
         let mut header = String::new();
         if reader.read_line(&mut header).ok()? == 0 {
@@ -113,13 +128,17 @@ fn read_request(stream: &mut UnixStream) -> Option<(String, String)> {
         if let Some(value) = header.to_ascii_lowercase().strip_prefix("content-length:") {
             length = value.trim().parse().unwrap_or(0);
         }
+        if let Some(value) = header.strip_prefix("X-Cocoa-Directory:") {
+            directory = value.trim().to_owned();
+        }
     }
     let mut body = vec![0u8; length];
     reader.read_exact(&mut body).ok()?;
-    Some((
-        format!("{method} {path}"),
-        String::from_utf8_lossy(&body).into_owned(),
-    ))
+    Some(Request {
+        route: format!("{method} {path}"),
+        directory,
+        body: String::from_utf8_lossy(&body).into_owned(),
+    })
 }
 
 fn send(stdin: &mut ChildStdin, message: Value) {
@@ -135,6 +154,7 @@ fn read_reply(lines: &mut impl Iterator<Item = std::io::Result<String>>) -> Valu
 fn spawn_mcp() -> Child {
     Command::new(env!("CARGO_BIN_EXE_cocoa-mcp-server"))
         .env("COCOA_SOCKET_PATH", "/tmp/cocoa-test-mcp.sock")
+        .current_dir("/")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -184,13 +204,12 @@ fn the_mcp_binary_serves_the_socket_as_tools() {
         .collect();
     for expected in [
         "cocoa_help",
-        "cocoa_launch",
+        "cocoa_open",
         "cocoa_list_jobs",
         "cocoa_list_campaigns",
         "cocoa_job",
         "cocoa_campaign",
         "cocoa_start",
-        "cocoa_register",
         "cocoa_cancel",
     ] {
         assert!(names.contains(&expected), "{names:?} misses {expected}");
@@ -224,33 +243,43 @@ fn the_mcp_binary_serves_the_socket_as_tools() {
     let text = reply["result"]["content"][0]["text"].as_str().unwrap();
     assert!(text.contains("run_id"), "{text}");
 
-    // A registration carries the folder's path, and nothing else, as JSON.
+    // Requests are made from the working directory, escaped for a header...
+    let from = |reply: &Value| -> Value {
+        let text = reply["result"]["content"][0]["text"].as_str().unwrap();
+        serde_json::from_str::<Value>(text).unwrap()["from"].clone()
+    };
+    call(&mut stdin, 5, "cocoa_list_campaigns");
+    assert_eq!(from(&read_reply(&mut lines)), "%2F");
+
+    // ...until a folder is opened: then from the one its window is on.
     send(
         &mut stdin,
-        json!({ "jsonrpc": "2.0", "id": 5, "method": "tools/call",
-                "params": { "name": "cocoa_register",
-                            "arguments": { "path": "/abs/my solver" } } }),
+        json!({ "jsonrpc": "2.0", "id": 6, "method": "tools/call",
+                "params": { "name": "cocoa_open",
+                            "arguments": { "path": "/opened/my solver" } } }),
     );
     let reply = read_reply(&mut lines);
     assert_eq!(reply["result"]["isError"], false, "{reply}");
     let text = reply["result"]["content"][0]["text"].as_str().unwrap();
     let echoed: Value = serde_json::from_str(text).unwrap();
     let received: Value = serde_json::from_str(echoed["received"].as_str().unwrap()).unwrap();
-    assert_eq!(received, json!({ "path": "/abs/my solver" }));
+    assert_eq!(received, json!({ "path": "/opened/my solver" }));
+    call(&mut stdin, 7, "cocoa_list_campaigns");
+    assert_eq!(from(&read_reply(&mut lines)), "%2Fopened");
 
-    // Without a path there is nothing to ask cocoa.
+    // A relative path would mean another directory to cocoa.
     send(
         &mut stdin,
-        json!({ "jsonrpc": "2.0", "id": 6, "method": "tools/call",
-                "params": { "name": "cocoa_register", "arguments": {} } }),
+        json!({ "jsonrpc": "2.0", "id": 8, "method": "tools/call",
+                "params": { "name": "cocoa_open", "arguments": { "path": "solver" } } }),
     );
     let reply = read_reply(&mut lines);
-    assert_eq!(reply["error"]["code"], -32602, "{reply}");
+    assert_eq!(reply["result"]["isError"], true, "{reply}");
 
     // A cancel is a POST to the run, its name escaped like any other.
     send(
         &mut stdin,
-        json!({ "jsonrpc": "2.0", "id": 7, "method": "tools/call",
+        json!({ "jsonrpc": "2.0", "id": 9, "method": "tools/call",
                 "params": { "name": "cocoa_cancel",
                             "arguments": { "experiment": "my solver", "run_id": "9" } } }),
     );
@@ -260,7 +289,7 @@ fn the_mcp_binary_serves_the_socket_as_tools() {
     // Without the run there is nothing to cancel.
     send(
         &mut stdin,
-        json!({ "jsonrpc": "2.0", "id": 8, "method": "tools/call",
+        json!({ "jsonrpc": "2.0", "id": 10, "method": "tools/call",
                 "params": { "name": "cocoa_cancel",
                             "arguments": { "experiment": "my solver" } } }),
     );
@@ -294,7 +323,7 @@ fn a_tool_call_without_a_running_cocoa_says_so() {
     assert!(message.contains("cocoa is not answering"), "{message}");
     assert!(message.contains("window is running"), "{message}");
     assert!(
-        message.contains("cocoa_launch"),
+        message.contains("cocoa_open"),
         "the answer names the way out: {message}"
     );
 
@@ -333,11 +362,11 @@ fn call(stdin: &mut ChildStdin, id: u64, name: &str) {
     );
 }
 
-/// cocoa not running is no longer a dead end: the agent may open it, as the
-/// user would — the installed app, for the profile the socket belongs to —
-/// and the tool answers once cocoa does.
+/// cocoa not running is not a dead end: the agent may start it, as the user
+/// would — the installed app, for the profile the socket belongs to, on the
+/// agent's directory — and the tool answers once cocoa does.
 #[test]
-fn cocoa_launch_opens_a_silent_cocoa_and_waits_for_it() {
+fn cocoa_open_starts_a_silent_cocoa_and_waits_for_it() {
     let home = scratch_home("launch");
     let socket = home.join(".local/share/cocoa/cocoa-dev.sock");
     let app = fake_app(&home);
@@ -347,6 +376,7 @@ fn cocoa_launch_opens_a_silent_cocoa_and_waits_for_it() {
         .env("COCOA_SOCKET_PATH", &socket)
         .env("COCOA_APP", &app)
         .env("ELECTRON_RUN_AS_NODE", "1")
+        .current_dir("/")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -354,7 +384,7 @@ fn cocoa_launch_opens_a_silent_cocoa_and_waits_for_it() {
     let mut stdin = child.stdin.take().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
 
-    call(&mut stdin, 1, "cocoa_launch");
+    call(&mut stdin, 1, "cocoa_open");
     // The app has started when it has written down how; cocoa answers soon after.
     let started = std::time::Instant::now();
     while !ran.exists() {
@@ -369,19 +399,18 @@ fn cocoa_launch_opens_a_silent_cocoa_and_waits_for_it() {
     let reply = read_reply(&mut lines);
     assert_eq!(reply["result"]["isError"], false, "{reply}");
     let text = reply["result"]["content"][0]["text"].as_str().unwrap();
-    assert!(text.starts_with("Started cocoa"), "{text}");
+    assert!(text.contains("/opened"), "{text}");
     assert_eq!(
         std::fs::read_to_string(&ran).unwrap().trim(),
-        "--profile dev unset",
+        "--profile dev / unset",
         "the profile is the socket's, and Electron is not told to be Node"
     );
 
-    // A cocoa that answers is left alone.
+    // A cocoa that answers is not started again.
     std::fs::remove_file(&ran).unwrap();
-    call(&mut stdin, 2, "cocoa_launch");
+    call(&mut stdin, 2, "cocoa_open");
     let reply = read_reply(&mut lines);
-    let text = reply["result"]["content"][0]["text"].as_str().unwrap();
-    assert!(text.contains("already running"), "{text}");
+    assert_eq!(reply["result"]["isError"], false, "{reply}");
     assert!(!ran.exists(), "a running cocoa was launched again");
 
     drop(stdin);
@@ -393,7 +422,7 @@ fn cocoa_launch_opens_a_silent_cocoa_and_waits_for_it() {
 /// An app that cannot be started is the agent's to report, with the way to
 /// point the tool at the right one.
 #[test]
-fn cocoa_launch_says_so_when_cocoa_cannot_start() {
+fn cocoa_open_says_so_when_cocoa_cannot_start() {
     let home = scratch_home("no-app");
     let mut child = Command::new(env!("CARGO_BIN_EXE_cocoa-mcp-server"))
         .env("HOME", &home)
@@ -406,7 +435,7 @@ fn cocoa_launch_says_so_when_cocoa_cannot_start() {
     let mut stdin = child.stdin.take().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
 
-    call(&mut stdin, 1, "cocoa_launch");
+    call(&mut stdin, 1, "cocoa_open");
     let reply = read_reply(&mut lines);
     assert_eq!(reply["result"]["isError"], true, "{reply}");
     let text = reply["result"]["content"][0]["text"].as_str().unwrap();

@@ -51,7 +51,6 @@ describe('report attachments', () => {
     const job = job_folder(dir, 'plots')
     attaching_report(job)
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await completed_run(cocoa, job)
 
     write(job, 'attach-state', 'loss.png table.csv')
@@ -72,7 +71,6 @@ describe('report attachments', () => {
     const job = job_folder(dir, 'plain')
     attaching_report(job)
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await completed_run(cocoa, job)
 
     await cocoa.report_run(job, run_id, 'auto')
@@ -86,7 +84,6 @@ describe('report attachments', () => {
     const job = job_folder(dir, 'rerun')
     attaching_report(job)
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await completed_run(cocoa, job)
 
     write(job, 'attach-state', 'old.txt')
@@ -101,7 +98,6 @@ describe('report attachments', () => {
     const job = job_folder(dir, 'deleted')
     attaching_report(job)
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await completed_run(cocoa, job)
 
     write(job, 'attach-state', 'loss.png')
@@ -117,8 +113,6 @@ describe('report attachments', () => {
     attaching_report(job)
     attaching_report(campaign)
     const cocoa = engine(dir)
-    cocoa.register(job)
-    cocoa.register(campaign)
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     const member_id = start.members[0].run_id

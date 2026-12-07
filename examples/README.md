@@ -2,7 +2,7 @@
 
 These folders are real cocoa experiments in miniature: each one has a
 `cocoa.toml` manifest and its own scripts, and the app runs them exactly like
-any other folder — no cluster needed. Registering them lets you watch the
+any other folder — no cluster needed. Opening this directory lets you watch the
 engine's true behaviour end to end: launches, polls, reports, cancellations,
 UNREACHABLE recovery, and campaign fan-out.
 
@@ -12,12 +12,8 @@ UNREACHABLE recovery, and campaign fan-out.
 cd cocoa-electron && npm run dev
 ```
 
-In the Explorer, click the **+** button and pick an experiment folder — one of
-the directories listed below, the one holding the `cocoa.toml`. Repeat for each
-one you want.
-
-> One pick is one folder ([screens §11.5](../doc/spec/screens/11-explorer-sidebar.md)). Picking this
-> `examples/` directory itself is refused — it has no manifest of its own.
+Click **Open Folder** and pick this `examples/` directory. cocoa finds the four
+experiments below it ([convention §5](../doc/spec/convention/05-workspace.md)).
 
 The scripts simulate a scheduler with timers, so statuses advance on their own
 while the app polls every few seconds.

@@ -1,11 +1,11 @@
 // The asks that need no modal: each is answered with a notice at most.
 
 import type {
-  AddFolderResult,
   AttachmentsTarget,
   LockReportResult,
   LockReportTarget,
   OpenAttachmentsResult,
+  OpenFolderResult,
   RerunReportResult,
   RerunReportTarget,
   SaveReportResult,
@@ -14,30 +14,22 @@ import type {
   VisualizeTarget
 } from '@shared/protocol'
 import { notify } from './notice'
-import { app } from './state.svelte'
 
 /**
- * Opens the folder picker and registers what comes back (§11.5). Cancelling
- * does nothing at all; a registration selects the folder it added, so the
- * user lands on the result of their action rather than wherever they were.
+ * Opens the folder picker, and what comes back in a window (§11.5). The window
+ * appearing is the answer; cancelling does nothing at all, and a refusal is
+ * said.
  */
-export async function add_folder(): Promise<void> {
-  let result: AddFolderResult
+export async function open_folder(): Promise<void> {
+  let result: OpenFolderResult
   try {
-    result = await window.cocoa.add_folder()
+    result = await window.cocoa.open_folder()
   } catch (error) {
-    notify((error as Error).message, 'error')
-    return
+    result = { ok: false, cancelled: false, message: (error as Error).message }
   }
-  if (!result.ok) {
-    if (result.cancelled) {
-      return
-    }
+  if (!result.ok && !result.cancelled) {
     notify(result.message, 'error')
-    return
   }
-  app.route = { page: 'entity', entity_id: result.entity_id }
-  notify(result.already ? 'That folder is already in the Explorer.' : 'Folder added.')
 }
 
 /**

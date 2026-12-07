@@ -15,8 +15,6 @@ describe('cancelling a campaign run', () => {
     const job = job_folder(dir, 'member')
     const campaign = campaign_folder(dir, 'sweep', ['member'])
     const cocoa = engine(dir)
-    cocoa.register(job)
-    cocoa.register(campaign)
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')

@@ -6,8 +6,7 @@ The Campaign overview follows the same hierarchy as the Job overview.
 
 As §13.1 — the tile with the campaign's layers sign, `Launch` at the head's
 right, the description held to three lines, the summary panels once there is a
-history, `Remove` at the foot (`Take this campaign out of the Explorer. …`) —
-with the campaign's own parameters, what its plan takes, under the same
+history — with the campaign's own parameters, what its plan takes, under the same
 `Parameters` heading:
 
 - Campaign display name.

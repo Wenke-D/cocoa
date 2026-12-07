@@ -35,20 +35,31 @@ reduced motion); the state is a polite live region marked busy.
 ```text
             ▣
           cocoa
-⟳ Reading registered experiment folders.
+     ⟳ Reading the experiment folders.
 ```
 
-**No experiments registered** — an ordinary absence, never an error: no
-warning treatment, no alert role. The button is now the only accent on
-the page, and opens the operating system's folder picker (§11.5).
+**No workspace** — the window has no directory yet: a first launch, or a
+launch whose directories are all gone. The button is the only accent on the
+page, and opens the operating system's folder picker (§11.5).
 
 ```text
                           ▣
                         cocoa
-No experiments are registered. Add a folder that contains
-              a valid experiment manifest.
+   No folder is open. Open the folder that holds your experiments.
 
-                    [Add Folder]
+                    [Open Folder]
+```
+
+**No experiments** — the workspace holds none. An ordinary absence, never an
+error: no warning treatment, no alert role. The line says where cocoa looked.
+
+```text
+                          ▣
+                        cocoa
+     No experiments in ~/experiments. cocoa looks for a cocoa.toml
+          in this folder and up to two levels below it.
+
+                    [Open Folder]
 ```
 
 **Experiments exist, none selected** — the state seen every day. Below

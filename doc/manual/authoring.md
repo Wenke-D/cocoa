@@ -1,7 +1,7 @@
 # Writing a job or a campaign
 
 This is the guide for authoring an experiment folder — everything needed to
-build one that cocoa can register, start, watch and report, with nothing else
+build one that cocoa can find, start, watch and report, with nothing else
 required reading. The normative contract, with every edge case and the
 reasoning behind it, is [the convention](../spec/convention/README.md); section references
 below (§) point into it. Where this guide and that document disagree, that
@@ -12,11 +12,12 @@ cocoa manages two kinds of experiment:
 - A **job** is an independently launchable experiment. One start = one run =
   one submission to whatever runs it (a cluster, a queue, a local process).
 - A **campaign** is a fan-out launcher: its plan turns the campaign's parameters
-  into instances of jobs *already registered in cocoa*. A campaign never defines,
-  contains, or owns jobs.
+  into instances of jobs *that are in the same open folder*. A campaign never
+  defines, contains, or owns jobs.
 
-An experiment is a folder. cocoa is pointed at the folder, reads `cocoa.toml`,
-and from then on invokes the scripts the manifest declares. It stores its own
+An experiment is a folder. You open a directory in cocoa, and cocoa finds every
+folder with a `cocoa.toml` in it, up to two levels below that directory (§5.1).
+It invokes the scripts that the manifest declares. It stores its own
 records inside the folder — copy the folder and the history comes along.
 
 ## 1. The folder
@@ -38,9 +39,10 @@ records inside the folder — copy the folder and the history comes along.
 ```
 
 cocoa creates and maintains only `runs/` and `report/` (§12); it never edits a
-script, a template, or a report. Registration is by path, and editing
-`cocoa.toml` takes effect without re-registering — the manifest is re-read on
-every listing.
+script, a template, or a report. cocoa reads `cocoa.toml` again on
+every refresh, so an edit takes effect within a few seconds. So does a new
+experiment folder. cocoa does not look for more experiments inside an
+experiment folder.
 
 **Scripts must be runnable without guessing.** Either the file is executable
 and carries a shebang (`command = "./poll.py"`), or the manifest names the
@@ -333,7 +335,7 @@ COCOA_RETURN: {"job": "solver-gpu", "params": {"size": "256", "gpu": "0", "backe
 COCOA_RETURN: {"job": "solver-gpu", "params": {"size": "512", "gpu": "1", "backends": ["cuda", "hip"]}}
 ```
 
-`job` names a registered job; `params` supplies exactly that job's
+`job` names a job in the same open folder (§5.2); `params` supplies exactly that job's
 parameters — render and launch together, no extras, none missing, each value
 of its declared shape (string, or array of strings for a list). Every
 instance is validated before anything is submitted, and every fault is named

@@ -6,12 +6,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  add_folder,
   attachments_location,
   cancel,
   lock_report,
   read_report,
-  remove_folder,
   rerun_report,
   save_report,
   start_run,
@@ -31,7 +29,6 @@ describe('start_run', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'solver-gpu')
     const cocoa = engine(dir)
-    cocoa.register(job)
 
     const result = await start_run(cocoa, 'solver-gpu', { size: '256', gpu: '0' })
     expect(result).toEqual({ ok: true, run_id: '0' })
@@ -45,11 +42,9 @@ describe('start_run', () => {
 
   it('starts a campaign by name', async () => {
     const dir = temp_dir()
-    const job = job_folder(dir, 'member')
+    job_folder(dir, 'member')
     const campaign = campaign_folder(dir, 'sweep', ['member'])
     const cocoa = engine(dir)
-    cocoa.register(job)
-    cocoa.register(campaign)
 
     const result = await start_run(cocoa, 'sweep', { mesh: 'fine' })
     expect(result.ok).toBe(true)
@@ -61,7 +56,7 @@ describe('start_run', () => {
     const cocoa = engine(temp_dir())
     expect(await start_run(cocoa, 'ghost', {})).toEqual({
       ok: false,
-      message: 'no experiment named `ghost` is registered'
+      message: 'no experiment named `ghost` in the open folder'
     })
   })
 
@@ -69,7 +64,6 @@ describe('start_run', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'picky')
     const cocoa = engine(dir)
-    cocoa.register(job)
 
     const result = await start_run(cocoa, 'picky', { size: '', gpu: '0' })
     expect(result.ok).toBe(false)
@@ -84,7 +78,6 @@ describe('delete', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'solver')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
@@ -114,7 +107,6 @@ describe('cancel', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'stoppable')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
@@ -135,7 +127,6 @@ describe('cancel', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'stubborn')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
@@ -152,7 +143,6 @@ describe('cancel', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'done')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
@@ -169,8 +159,6 @@ describe('cancel', () => {
     const job = job_folder(dir, 'member')
     const campaign = campaign_folder(dir, 'sweep', ['member', 'member'])
     const cocoa = engine(dir)
-    cocoa.register(job)
-    cocoa.register(campaign)
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
@@ -195,8 +183,6 @@ describe('cancel', () => {
     const job = job_folder(dir, 'member')
     const campaign = campaign_folder(dir, 'sweep', ['member', 'member'])
     const cocoa = engine(dir)
-    cocoa.register(job)
-    cocoa.register(campaign)
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
@@ -222,9 +208,6 @@ describe('cancel', () => {
     const busy = job_folder(dir, 'busy')
     const campaign = campaign_folder(dir, 'sweep', ['done', 'busy'])
     const cocoa = engine(dir)
-    cocoa.register(done)
-    cocoa.register(busy)
-    cocoa.register(campaign)
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     write(done, 'poll-state', 'COMPLETED')
@@ -248,7 +231,6 @@ describe('cancel', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'empty-history')
     const cocoa = engine(dir)
-    cocoa.register(job)
 
     const result = await cancel(cocoa, { kind: 'job_run', job_id: job, run_id: '99' })
     expect(result.ok).toBe(false)
@@ -262,8 +244,6 @@ describe('start_run in a campaign call’s place', () => {
     const job = job_folder(dir, 'member')
     const campaign = campaign_folder(dir, 'nightly', ['member'])
     const cocoa = engine(dir)
-    cocoa.register(job)
-    cocoa.register(campaign)
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'FAILED')
@@ -298,7 +278,6 @@ describe('rerun_report', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'rerun')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     const target = { entity_id: job, run_id: String(run_id) }
@@ -331,8 +310,6 @@ describe('rerun_report', () => {
     const job = job_folder(dir, 'member')
     const campaign = campaign_folder(dir, 'nightly', ['member'])
     const cocoa = engine(dir)
-    cocoa.register(job)
-    cocoa.register(campaign)
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
@@ -354,7 +331,6 @@ describe('lock_report', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'kept')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     const target = { entity_id: job, run_id: String(run_id) }
@@ -386,7 +362,6 @@ describe('save_report', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'kept')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     const target = { entity_id: job, run_id: String(run_id) }
@@ -414,7 +389,6 @@ describe('read_report', () => {
     const dir = temp_dir()
     const job = job_folder(dir, name)
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
@@ -468,18 +442,17 @@ describe('read_report', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'unreported')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const result = read_report(cocoa, { entity_id: job, run_id: '0', format: 'PlainText' })
     expect(result).toEqual({ ok: false, message: 'run 0 has no txt report' })
   })
 
   // The renderer names the folder, so the folder is checked: a report is only
-  // ever read out of a registered experiment, and only by run id.
-  it('refuses a folder that is not registered', () => {
+  // ever read out of an experiment in the workspace, and only by run id.
+  it('refuses a folder that is not in the workspace', () => {
     const cocoa = engine(temp_dir())
     const result = read_report(cocoa, { entity_id: '/etc', run_id: '0', format: 'PlainText' })
     expect(result.ok).toBe(false)
-    expect(result.ok === false && result.message).toContain('no experiment is registered')
+    expect(result.ok === false && result.message).toContain('there is no experiment at')
   })
 
   it('refuses a run id that is not a run id', async () => {
@@ -499,7 +472,6 @@ describe('attachments_location', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'attached')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     const target = { entity_id: job, run_id: String(run_id) }
@@ -528,7 +500,6 @@ describe('visualize', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'unviewed')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     const target = { entity_id: job, run_id: String(run_id) }
@@ -542,116 +513,5 @@ describe('visualize', () => {
       message: '`../0` is not a run id'
     })
     expect((await visualize(cocoa, { ...target, entity_id: '/etc' }, () => {})).ok).toBe(false)
-  })
-})
-
-describe('add_folder', () => {
-  it('registers the folder that was picked', () => {
-    const dir = temp_dir()
-    const job = job_folder(dir, 'picked')
-    const cocoa = engine(dir)
-
-    expect(add_folder(cocoa, job)).toEqual({ ok: true, entity_id: job, already: false })
-    expect(cocoa.jobs().map((registered) => registered.path)).toEqual([job])
-  })
-
-  // One pick registers one folder: nothing beneath it is searched, which is
-  // where this diverges from §11.5.
-  it('does not look inside the picked folder', () => {
-    const dir = temp_dir()
-    job_folder(dir, 'nested-a')
-    job_folder(dir, 'nested-b')
-    const cocoa = engine(dir)
-
-    const result = add_folder(cocoa, dir)
-    expect(result.ok).toBe(false)
-    expect(result.ok === false && result.message).toContain('no cocoa.toml')
-    expect(cocoa.jobs()).toEqual([])
-  })
-
-  it('treats a folder already in the Explorer as a no-op, not a duplicate', () => {
-    const dir = temp_dir()
-    const job = job_folder(dir, 'twice')
-    const cocoa = engine(dir)
-    add_folder(cocoa, job)
-
-    expect(add_folder(cocoa, job)).toEqual({ ok: true, entity_id: job, already: true })
-    expect(cocoa.jobs()).toHaveLength(1)
-  })
-
-  it('refuses a manifest that is unusable at the moment it is picked', () => {
-    const dir = temp_dir()
-    const folder = path.join(dir, 'broken')
-    fs.mkdirSync(folder)
-    write(folder, 'cocoa.toml', 'kind = "pipeline"\nname = "x"\n')
-    const cocoa = engine(dir)
-
-    const result = add_folder(cocoa, folder)
-    expect(result.ok).toBe(false)
-    expect(result.ok === false && result.message).toContain('kind')
-    expect(cocoa.jobs()).toEqual([])
-  })
-
-  it('refuses a folder whose name is already taken', () => {
-    const dir = temp_dir()
-    const first = job_folder(dir, 'same-name')
-    const second = job_folder(dir, 'elsewhere')
-    const manifest = path.join(second, 'cocoa.toml')
-    fs.writeFileSync(manifest, fs.readFileSync(manifest, 'utf8').replace('elsewhere', 'same-name'))
-    const cocoa = engine(dir)
-    add_folder(cocoa, first)
-
-    const result = add_folder(cocoa, second)
-    expect(result.ok).toBe(false)
-    expect(result.ok === false && result.message).toContain('already registered')
-    expect(cocoa.jobs()).toHaveLength(1)
-  })
-
-  it('refuses a path that is not a folder', () => {
-    const dir = temp_dir()
-    const cocoa = engine(dir)
-    const result = add_folder(cocoa, path.join(dir, 'nowhere'))
-    expect(result.ok).toBe(false)
-    expect(result.ok === false && result.cancelled).toBe(false)
-  })
-})
-
-describe('remove_folder', () => {
-  it('takes the folder out of the Explorer and leaves the disk alone', async () => {
-    const dir = temp_dir()
-    const job = job_folder(dir, 'goodbye')
-    const cocoa = engine(dir)
-    cocoa.register(job)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
-    await settle(cocoa)
-
-    expect(remove_folder(cocoa, job)).toEqual({ ok: true })
-    expect(cocoa.jobs()).toEqual([])
-    // §36: removed from the Explorer, not deleted from disk.
-    expect(fs.existsSync(path.join(job, 'cocoa.toml'))).toBe(true)
-    expect(fs.existsSync(path.join(job, 'runs', String(run_id), 'run.json'))).toBe(true)
-  })
-
-  it('brings the history back when the folder is added again', async () => {
-    const dir = temp_dir()
-    const job = job_folder(dir, 'returning')
-    const cocoa = engine(dir)
-    cocoa.register(job)
-    await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
-    await settle(cocoa)
-
-    remove_folder(cocoa, job)
-    expect(cocoa.registered(job)).toBe(false)
-
-    add_folder(cocoa, job)
-    expect(cocoa.job(job).runs.all()).toHaveLength(1)
-  })
-
-  it('answers rather than throws for a folder that is not registered', () => {
-    const dir = temp_dir()
-    const cocoa = engine(dir)
-    const result = remove_folder(cocoa, path.join(dir, 'never-added'))
-    expect(result.ok).toBe(false)
-    expect(result.ok === false && result.message).toContain('not found')
   })
 })

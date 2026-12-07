@@ -8,7 +8,7 @@ import { CAMPAIGN_FOLDER, FOLDER, ask } from '../../support/agent'
  */
 async function cancel(url: string, refusal = '') {
   let asked: CancelTarget | null = null
-  const reply = await ask('POST', url, '', undefined, undefined, undefined, async (target) => {
+  const reply = await ask('POST', url, '', undefined, undefined, async (target) => {
     asked = target
     return refusal === '' ? { ok: true } : { ok: false, message: refusal }
   })

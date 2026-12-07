@@ -16,8 +16,8 @@ mcp := cocoa-mcp
 
 # --- the workbench -----------------------------------------------------------
 
-# Run it, as the `dev` profile: its own store, lock and socket, so it opens
-# beside an installed cocoa rather than handing over to it. A folder added to
+# Run it, as the `dev` profile: its own session, lock and socket, so it opens
+# beside an installed cocoa rather than handing over to it. A folder open in
 # both is acted on by both. `env -u` because VSCode terminals leak
 # ELECTRON_RUN_AS_NODE, which makes Electron start as a bare node and never
 # open a window.
@@ -90,7 +90,7 @@ install: package
         cp "$png" "$dir/cocoa.png"
     done
     mkdir -p "$HOME/.local/share/applications"
-    printf '[Desktop Entry]\nType=Application\nName=cocoa\nComment=A desktop workbench for experiments that live on your own machine\nExec=%s/.local/bin/cocoa %%U\nIcon=cocoa\nTerminal=false\nCategories=Development;\nStartupWMClass=cocoa\n' "$HOME" > "$HOME/.local/share/applications/cocoa.desktop"
+    printf '[Desktop Entry]\nType=Application\nName=cocoa\nComment=A desktop workbench for experiments that live on your own machine\nExec=%s/.local/bin/cocoa %%F\nIcon=cocoa\nTerminal=false\nCategories=Development;\nStartupWMClass=cocoa\n' "$HOME" > "$HOME/.local/share/applications/cocoa.desktop"
     update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
     gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
     echo "installed $HOME/.local/bin/cocoa — run it as 'cocoa', or find it in Activities"

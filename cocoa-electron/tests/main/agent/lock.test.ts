@@ -5,19 +5,10 @@ import { CAMPAIGN_FOLDER, FOLDER, ask } from '../../support/agent'
 /** One lock request, with the workbench's answer `answer` and what it was asked. */
 async function lock(url: string, body: string, answer = { ok: true as const }) {
   let asked: LockReportTarget | null = null
-  const reply = await ask(
-    'POST',
-    url,
-    body,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    (target) => {
-      asked = target
-      return answer
-    }
-  )
+  const reply = await ask('POST', url, body, undefined, undefined, undefined, (target) => {
+    asked = target
+    return answer
+  })
   return { ...reply, asked: asked as LockReportTarget | null }
 }
 
@@ -62,7 +53,6 @@ describe('locking a report', () => {
       'POST',
       '/experiments/solver-gpu/runs/0/report/lock',
       '{"locked": true}',
-      undefined,
       undefined,
       undefined,
       undefined,

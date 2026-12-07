@@ -18,6 +18,8 @@ import type { Route } from './route'
  */
 export interface AppState {
   connected: boolean
+  /** The window's directory as shown; `null` before the bootstrap, and while it has none. */
+  directory: string | null
   /** A mirror of the backend's world, never a source: only events write it. */
   world: World
   route: Route
@@ -46,6 +48,7 @@ const arranged = load_ui_state()
 
 export const app: AppState = $state({
   connected: false,
+  directory: null,
   world: empty_world(),
   route: { page: 'empty' },
   overlay: null,

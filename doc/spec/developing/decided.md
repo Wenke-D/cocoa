@@ -56,15 +56,14 @@
   (user decision; the Rust engine keeps disk as truth to protect hand-edits).
 - Runs started from this UI are `origin: human` (the v1 socket-client
   prototype could only produce `agent`).
-- **Add Folder registers only the folder that was picked** (user decision,
-  2026-08-19; **no longer a divergence** — §11.5 was rewritten to say this on
-  2026-08-20, and the scan is not wanted). One pick = one experiment; a
-  directory of experiments is added one at a time. `coco-egui/` kept its scan
-  (`experiment_folders`, `SCAN_DEPTH` in `coco-egui/src/adapter/engine.rs`),
-  which is now the older behaviour rather than the specified one. Knock-on: the
-  `AddFolderReport` modal existed because one pick could refuse a whole batch;
-  with one folder per pick a refusal is a single sentence, so that modal is not
-  being ported.
+- **One directory, one window** (user decision, 2026-12-07). cocoa works as VS
+  Code does: you open a directory, and cocoa finds the experiments in it, two
+  levels deep (convention §5). Before, one window listed folders that were
+  added one at a time (user decision, 2026-08-19) and kept in `store.json`. The
+  consequences were accepted with it: a campaign sees only the jobs in its own
+  window, a closed window stops following its runs, and open directories may
+  not overlap. It stays one process with one engine per directory, because the
+  lock and the overlap check keep two engines off one folder.
 - **The automatic tick reports its failures**, where the Rust adapter's tick
   swallows them (`let _ = self.coco.refresh()` in `coco-egui/src/adapter/engine.rs`) and
   only an explicit Refresh reports. Rust's silence is a flood-control measure —

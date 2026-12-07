@@ -19,12 +19,13 @@ npm run package:dir                         # unpacked .app only, for driving
 DRIVE_PACKAGED=1 npm run drive scripts/scenarios/agent.mjs    # drive the packaged app
 ```
 
-A dev run on the default profile shares the installed cocoa's store and lock,
+A dev run on the default profile shares the installed cocoa's session and lock,
 so while that one is open it only hands over to it and quits. The `dev`
 profile has its own (architecture §6.1): it opens beside it, titled
-`cocoa (dev)`, with nothing registered. Add a folder there to preview it on
-the working tree, and leave starting, cancelling and deleting in that folder to
-one cocoa — both act on a folder they both have.
+`cocoa (dev)`, with no folder open the first time. Open a folder there to
+preview it on the working tree, or put its absolute path after `--profile dev`.
+If the installed cocoa has the same folder open, start, cancel and delete from
+one of the two only: both act on it.
 
 From the repository root, `alors install` packages and then puts the build
 where the desktop can find it, for this user and without root: the AppImage as

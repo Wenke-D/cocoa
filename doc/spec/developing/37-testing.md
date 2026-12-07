@@ -59,7 +59,7 @@ Test:
 - A `last_successful_query` stamp moving on its own produces no upsert.
 - One logical operation produces one batch.
 - A removed entity produces a `removed` event, and its runs go with it.
-- A restored `ui-state.json` that is stale, malformed, or hand-edited comes back
+- A restored layout or `session.json` that is stale, malformed, or hand-edited comes back
   sanitized rather than rejected (§32).
 
 ## 37.4 Build Checks
@@ -99,7 +99,7 @@ that does not await yet is not a defect.
 
 ## 37.5 What the suites actually cover
 
-`npm test` — vitest, 290 cases, a few seconds, no mocks of the filesystem or of
+`npm test` — vitest, about 350 cases, under a minute, no mocks of the filesystem or of
 `child_process`: every scenario writes real folders and real executable
 scripts into a temp directory and lets the engine spawn them.
 
@@ -110,10 +110,11 @@ config, since the modules they reach live in a window.
 
 | Directory                       | Covers                                                                                                                                                                                                                                       |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tests/main/engine/`            | The engine end to end over the fixture folders: each job and campaign operation, the check, deploy and per-job gate (§7.5, §7.6), runs read once at first sight, registration, deletion (§12.1), launches in flight and the refresh tick. |
+| `tests/main/engine/`            | The engine end to end over the fixture folders: each job and campaign operation, the check, deploy and per-job gate (§7.5, §7.6), runs read once at first sight, the scan, names and kinds, a closed engine, deletion (§12.1), launches in flight and the refresh tick. |
 | `tests/main/bridge/`            | What the renderer can ask for (`operations.ts`), the refresh gate, the world diff (`sync.ts`) and which failures are worth a notice.                                                                                                        |
 | `tests/main/agent/`             | The agent interface (§43), every route over a real Unix socket with a real HTTP client.                                                                                                                                                    |
-| `tests/main/shell/`             | What a relaunch makes of the window state, and its round trip through disk.                                                                                                                                                                 |
+| `tests/main/workspace/`         | Which directories may open side by side, which workspace a request is for, and the directories on a command line.                                                                                                                           |
+| `tests/main/shell/`             | What a relaunch makes of the window state, and the session's round trip through disk.                                                                                                                                                       |
 | `tests/renderer/src/`           | The renderer's state, compiled as runes — applying events, recovering a lost address, notices, navigation, the modals, the history's prefill — and the journal's sentences, formatting, tones and the stored arrangement.                   |
 | `tests/shared/`                 | A parameter's shape: what a value of each shape may be, and its wire form.                                                                                                                                                                  |
 | `tests/example-library.test.ts` | The bundled `examples/` library end to end.                                                                                                                                                                                                  |

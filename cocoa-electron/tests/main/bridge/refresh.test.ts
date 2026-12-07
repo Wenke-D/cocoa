@@ -2,27 +2,17 @@
 // ignored. The engine is a hand-resolved promise, so each test decides when
 // a pass ends.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { NoticeGate } from '../../../src/main/bridge/notices'
+import { Refresher } from '../../../src/main/bridge/refresh'
 import type { RefreshReport } from '../../../src/main/engine/refresh'
 
-const mocks = vi.hoisted(() => ({
+const mocks = {
   refresh: vi.fn<() => Promise<RefreshReport>>(),
-  publish_refreshed: vi.fn(),
-  send: vi.fn()
-}))
+  publish_refreshed: vi.fn()
+}
 
-vi.mock('../../../src/main/runtime', async () => {
-  const { NoticeGate } = await import('../../../src/main/bridge/notices')
-  return { engine: { refresh: mocks.refresh }, notices: new NoticeGate() }
-})
-vi.mock('../../../src/main/bridge/publish', () => ({
-  announce: () => [],
-  message_of: (error: unknown) => String(error),
-  publish_refreshed: mocks.publish_refreshed
-}))
-vi.mock('../../../src/main/shell/window', () => ({ send: mocks.send }))
-
-import { refresh_and_publish } from '../../../src/main/bridge/refresh'
+let refresher: Refresher
 
 function empty_report(): RefreshReport {
   return {
@@ -53,11 +43,12 @@ async function drain(): Promise<void> {
 beforeEach(() => {
   mocks.refresh.mockReset()
   mocks.publish_refreshed.mockReset()
-})
-
-afterEach(async () => {
-  // Leave the gate idle for the next test.
-  await drain()
+  refresher = new Refresher(
+    { refresh: mocks.refresh, closed: false },
+    { publish_refreshed: mocks.publish_refreshed },
+    new NoticeGate(),
+    () => {}
+  )
 })
 
 describe('the refresh gate', () => {
@@ -65,9 +56,9 @@ describe('the refresh gate', () => {
     const first = pass()
     mocks.refresh.mockReturnValueOnce(first.promise)
 
-    const tick = refresh_and_publish()
+    const tick = refresher.refresh()
     await drain()
-    await refresh_and_publish()
+    await refresher.refresh()
     expect(mocks.refresh).toHaveBeenCalledTimes(1)
 
     first.end()
@@ -77,8 +68,8 @@ describe('the refresh gate', () => {
 
   it('takes the next tick once idle again', async () => {
     mocks.refresh.mockResolvedValue(empty_report())
-    await refresh_and_publish()
-    await refresh_and_publish()
+    await refresher.refresh()
+    await refresher.refresh()
     expect(mocks.refresh).toHaveBeenCalledTimes(2)
   })
 
@@ -87,9 +78,9 @@ describe('the refresh gate', () => {
     const second = pass()
     mocks.refresh.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
 
-    const tick = refresh_and_publish()
+    const tick = refresher.refresh()
     await drain()
-    const manual = refresh_and_publish(true)
+    const manual = refresher.refresh(true)
     await drain()
     expect(mocks.refresh).toHaveBeenCalledTimes(1)
 
@@ -108,11 +99,11 @@ describe('the refresh gate', () => {
     const second = pass()
     mocks.refresh.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
 
-    const tick = refresh_and_publish()
+    const tick = refresher.refresh()
     await drain()
-    const manual = refresh_and_publish(true)
+    const manual = refresher.refresh(true)
     await drain()
-    await refresh_and_publish()
+    await refresher.refresh()
     first.end()
     await tick
     second.end()
@@ -125,15 +116,15 @@ describe('the refresh gate', () => {
     const second = pass()
     mocks.refresh.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
 
-    const tick = refresh_and_publish()
+    const tick = refresher.refresh()
     await drain()
-    const manual = refresh_and_publish(true)
+    const manual = refresher.refresh(true)
     await drain()
-    await refresh_and_publish(true)
+    await refresher.refresh(true)
     first.end()
     await tick
     await drain()
-    await refresh_and_publish(true)
+    await refresher.refresh(true)
     expect(mocks.refresh).toHaveBeenCalledTimes(2)
 
     second.end()
@@ -143,8 +134,8 @@ describe('the refresh gate', () => {
 
   it("runs a person's refresh at once when idle, and the next one after it", async () => {
     mocks.refresh.mockResolvedValue(empty_report())
-    await refresh_and_publish(true)
-    await refresh_and_publish(true)
+    await refresher.refresh(true)
+    await refresher.refresh(true)
     expect(mocks.refresh).toHaveBeenCalledTimes(2)
   })
 })

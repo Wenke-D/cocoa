@@ -12,6 +12,7 @@ import { app } from './state.svelte'
 /** The one full-state message: a fresh page owns nothing. */
 export async function bootstrap(): Promise<void> {
   const payload = await window.cocoa.bootstrap()
+  app.directory = payload.directory
   app.world = payload.world
   // A fresh page owns nothing, the journal included: what happened before
   // this page existed is not something it saw.

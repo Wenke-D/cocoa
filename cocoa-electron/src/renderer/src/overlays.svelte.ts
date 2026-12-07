@@ -5,14 +5,12 @@ import type {
   CancelTarget,
   DeleteResult,
   DeleteTarget,
-  RemoveFolderResult,
   RerunReportResult
 } from '@shared/protocol'
 import { navigate } from './navigation'
 import { notify } from './notice'
 import type { Route } from './route'
 import { app } from './state.svelte'
-import { selected_entity_id } from './world_queries'
 
 /**
  * A modal is a temporary action, not a place (specification §9), so it is
@@ -22,7 +20,6 @@ export type Overlay =
   | ({ error: string | null; busy: boolean } & (
       | { kind: 'confirm_cancel'; target: CancelTarget }
       | { kind: 'confirm_delete'; target: DeleteTarget }
-      | { kind: 'confirm_remove'; entity_id: string }
       | { kind: 'confirm_regenerate'; target: RegenerateMembersTarget }
     ))
   /** A refusal that has to be read before anything else happens (§22.6). */
@@ -144,55 +141,8 @@ function route_shows_run(route: Route, target: DeleteTarget): boolean {
   return false
 }
 
-export function request_remove(entity_id: string): void {
-  app.overlay = { kind: 'confirm_remove', entity_id, error: null, busy: false }
-}
-
 export function close_overlay(): void {
   app.overlay = null
-}
-
-/**
- * Takes the folder out of the Explorer (§36 — removed from the Explorer, not
- * deleted from disk). As with cancel, the overlay stays open until the
- * backend answers: closed by success, annotated by failure.
- */
-export async function confirm_remove(): Promise<void> {
-  const overlay = app.overlay
-  if (overlay === null || overlay.kind !== 'confirm_remove' || overlay.busy) {
-    return
-  }
-  overlay.busy = true
-  overlay.error = null
-
-  // Leave the entity's page *before* asking, so `recover()` has nothing to
-  // repair: its message ("that run is no longer listed") explains an
-  // accident, and this is not one — the user asked for it. The route is put
-  // back if the removal is refused.
-  const previous = app.route
-  if (selected_entity_id() === overlay.entity_id) {
-    app.route = { page: 'empty' }
-  }
-
-  let result: RemoveFolderResult
-  try {
-    result = await window.cocoa.remove_folder(overlay.entity_id)
-  } catch (error) {
-    result = { ok: false, message: (error as Error).message }
-  }
-
-  if (app.overlay !== overlay) {
-    return
-  }
-  if (result.ok) {
-    app.overlay = null
-    notify('Removed from the Explorer. The folder is untouched on disk.')
-    return
-  }
-  app.route = previous
-  overlay.busy = false
-  overlay.error = result.message
-  notify(result.message, 'error')
 }
 
 /**

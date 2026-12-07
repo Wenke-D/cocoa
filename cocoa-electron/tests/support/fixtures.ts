@@ -17,7 +17,7 @@ export const EXAMPLES_ROOT = path.join(REPO_ROOT, 'examples')
 const FIXTURES = path.resolve(HERE, '..', 'fixtures')
 
 /**
- * A copy of the shared job fixture (`tests/fixtures/job`), registered under
+ * A copy of the shared job fixture (`tests/fixtures/job`), named
  * `name`. The scripts are real files in the repository; see the fixture
  * README for the state files that drive them.
  */

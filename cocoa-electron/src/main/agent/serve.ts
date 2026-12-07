@@ -21,7 +21,7 @@ import path from 'node:path'
 import type { Maybe } from '@shared/maybe'
 import { env_var } from '../env'
 import { in_profile } from '../profile'
-import type { AgentDeps } from './answer'
+import type { AgentHost } from './answer'
 import { agent_app } from './app'
 
 /**
@@ -61,11 +61,11 @@ export interface AgentServer {
  *   what a refusal costs is the caller's call — today's one caller crashes
  *   cocoa over it (`index.ts`).
  */
-export async function serve(socket_path: string, deps: AgentDeps): Promise<AgentServer> {
+export async function serve(socket_path: string, host: AgentHost): Promise<AgentServer> {
   fs.mkdirSync(path.dirname(socket_path), { recursive: true })
   fs.rmSync(socket_path, { force: true })
 
-  const server = http.createServer(agent_app(deps))
+  const server = http.createServer(agent_app(host))
   server.listen(socket_path)
   // Resolves on `listening`, rejects if `error` comes first; either way both
   // listeners are cleaned up. Only past this line is the socket answerable.

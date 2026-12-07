@@ -53,7 +53,7 @@ export type ReportState =
   | { Available: { files: ReportFile[] } }
   | { ReadError: { message: string } }
 
-/** A registered job or campaign, as the Explorer lists it. */
+/** A job or campaign, as the Explorer lists it. */
 export interface Entity {
   /** The canonical folder path. */
   id: string

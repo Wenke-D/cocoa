@@ -74,7 +74,7 @@ export function sentences_of(world: World, event: CocoaEvent, at: string): Journ
     case 'entity-removed': {
       const old = world.entities.find((candidate) => candidate.id === event.id)
       if (old !== undefined) {
-        tell(old.name, null, 'removed from the Explorer', 'neutral', null)
+        tell(old.name, null, 'no longer in this folder', 'neutral', null)
       }
       break
     }

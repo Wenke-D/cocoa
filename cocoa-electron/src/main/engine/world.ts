@@ -44,8 +44,8 @@ export function build_world(engine: Engine, last_refresh: string | null): World 
   }
   const now_iso = new Date().toISOString()
 
-  // A folder whose manifest is unusable is still listed, as what the store
-  // says it is, carrying the error; its runs wait for a manifest.
+  // A folder whose manifest is unusable is still listed, as a job or a
+  // campaign (convention §5.2), carrying the error; its runs wait for a manifest.
   for (const job of engine.jobs()) {
     const manifest = job.manifest
     if (manifest === null) {

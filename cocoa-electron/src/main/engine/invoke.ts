@@ -160,15 +160,25 @@ export async function spawn(
   return running
 }
 
-/** Runs `argv` to completion. */
+/** Runs `argv` to completion, or until `stop` is aborted, which kills it. */
 export async function run(
   cwd: string,
   argv: string[],
   timeout_ms: number,
-  env: Env = {}
+  env: Env = {},
+  stop?: AbortSignal
 ): Promise<Invocation> {
   const running = await spawn(cwd, argv, timeout_ms, env)
-  return running.wait()
+  const kill = (): void => running.kill()
+  stop?.addEventListener('abort', kill)
+  if (stop?.aborted === true) {
+    kill()
+  }
+  try {
+    return await running.wait()
+  } finally {
+    stop?.removeEventListener('abort', kill)
+  }
 }
 
 /**

@@ -1,27 +1,25 @@
 # 43. Agent Interface
 
-An agent asks cocoa to do things. It never runs an experiment's scripts itself,
-and it never touches the store: cocoa is the one owner, and the owner is the
-window (§9).
+An agent asks cocoa to do things. It never runs an experiment's scripts itself:
+cocoa is the one owner, and the owner is the window (§9).
 
 ## 43.1 Availability
 
-The interface exists only while cocoa is running. That is a decision, not a
-limitation to be worked around. A run started through it belongs to the store
-the user is looking at, and appears there exactly as a click's run does.
+The interface exists only while cocoa is running, and it reaches only the
+workspaces that have a window (convention §5). That is a decision, not a
+limitation to be worked around. A run started through it appears in the window
+exactly as a click's run does.
 
-An agent cannot act through a closed cocoa, but it may open one. The MCP
-binary's `cocoa_launch` (§43.5) starts the user's installed cocoa — its window,
-on their screen, for the profile the socket belongs to — and answers once the
-socket does; an agent on raw HTTP starts the app the same way, detached. That
-keeps the decision rather than working around it: what answers is the window,
-never a hidden or headless engine, and it stays open after the agent is done,
-for the user to see what was done and to close. A cocoa already running is
-left alone; launching is never a restart.
+An agent cannot act on a directory that is not open, but it may open one. The
+MCP binary's `cocoa_open` (§43.5) opens a directory in the running cocoa, or
+starts the user's installed cocoa with that directory. What answers is the
+window, never a hidden or headless engine. The window stays open after the
+agent is done, for the user to see what was done and to close. Opening a
+directory never restarts cocoa, and never closes a window.
 
-What cocoa must do on the way back up is catch up: a run in flight when the
-window closed is polled on the first refresh, and if the cluster finished it,
-the stage that follows runs (§10).
+When a workspace opens, cocoa must catch up: a run in flight when the window
+closed is polled on the first refresh, and if the cluster finished it, the
+stage that follows runs (§10).
 
 ## 43.2 Transport
 
@@ -68,39 +66,56 @@ rather than left hanging.
 
 ```text
 GET  /help                         what this is, and every route, from the tool itself
+GET  /workspaces                   the open directories
+POST /workspaces                   {"path": "/abs/dir"} → 201, its window is open
 GET  /jobs                         every Job: name, folder, parameters, run tallies
-GET  /campaigns                      every Campaign, same shape
+GET  /campaigns                    every Campaign, same shape
 GET  /jobs/{name}                  one Job and its runs, with file locations
-GET  /campaigns/{name}               one Campaign, its runs, their calls (each with
+GET  /campaigns/{name}             one Campaign, its runs, their calls (each with
                                    the earlier `attempts` it replaced) and locations
-POST /experiments                  {"path": "/abs/folder"} → 201 {"name", "kind", …}
 POST /experiments/{name}/runs      {"parameters": {…}} → 201 {"run_id": "…"}
 POST /experiments/{name}/runs/{run_id}/report
-                                   re-run a job run's report → 202, once it is due
+                                   re-run a run's report → 202, once it is due
+POST /experiments/{name}/runs/{run_id}/report/lock
+                                   {"locked": true|false} → 200
 POST /experiments/{name}/runs/{run_id}/cancel
                                    cancel a job or campaign run → 202, once its
                                    cancel script accepts
 ```
 
-Experiments are addressed by name, which is unique across the Explorer
-(convention §5): an agent should not have to know folder paths — except the
-once, to register one.
+**Which workspace a request is for.** Names are unique only in a workspace
+(convention §5), so every `/jobs`, `/campaigns` and `/experiments` request is
+answered by one workspace. The request gives a directory, usually the agent's
+working directory, in the `X-Cocoa-Directory` header, percent-encoded. cocoa
+uses the first rule that applies:
 
-**Registering a folder** takes the Explorer's `+` path: the same
-`add_folder` the picker's answer goes through, the same refusals. The body
-names the folder by **absolute** path — the agent's working directory is not
-cocoa's, and a relative path would quietly resolve against the wrong one — and
-its `cocoa.toml` decides whether it is a Job or a Campaign:
+1. The directory is an open workspace or is inside one: that workspace.
+2. Exactly one open workspace is below the directory: that workspace.
+3. The request has no header, and exactly one workspace is open: that one.
+4. Otherwise `409`. The answer lists the open directories and says how to open
+   one.
+
+A read never opens a window. Opening is a request of its own, so that a
+window does not appear on the user's screen as a side effect.
+
+**Opening a directory** has the same results as `Open Folder` (convention
+§5.3). The path must be **absolute**, because the agent's working directory is
+not cocoa's:
 
 ```json
-{ "name": "solver-gpu", "kind": "job", "folder": "/abs/solver-gpu",
-  "already": false, "follow": "/jobs/solver-gpu" }
+{ "directory": "/abs/experiments", "already": false,
+  "jobs": ["solver-gpu"], "campaigns": ["nightly"] }
 ```
 
-`201` for a folder newly registered; `200` with `already: true` for one that
-was registered already — a no-op, never a duplicate (convention §5). `400`
-carries the refusal: a path that is not absolute or not a folder, a manifest
-that does not load, a name another experiment already has.
+`201` is a new window. `200` with `already: true` means that the directory was
+open, or is inside the open workspace that `directory` names. An agent's
+request does not bring that window to the front. `400` carries the refusal: a
+path that is not absolute or not a directory, or a directory that contains an
+open workspace.
+
+There is no registration. An agent that creates an experiment folder in an
+open workspace waits for the next refresh tick, at most a few seconds, and
+then finds it in `GET /jobs`.
 
 **A start is checked first** (convention §7.5), on this route as on a click.
 `CURRENT` answers `201` with a run that reads `STARTING`; `STALE` answers
@@ -223,24 +238,28 @@ the right route rather than flatly refused.
 ## 43.5 The MCP binary
 
 `cocoa-mcp-server` serves this same surface as MCP tools (`cocoa_help`,
-`cocoa_list_jobs`, `cocoa_job`, `cocoa_start`, `cocoa_register`, `cocoa_cancel`,
-`cocoa_lock_report`, …), plus `cocoa_launch`, so an agent runtime speaks to
-cocoa through its own tool protocol instead of raw HTTP. An agent's MCP client
+`cocoa_open`, `cocoa_list_jobs`, `cocoa_job`, `cocoa_start`, `cocoa_cancel`,
+`cocoa_lock_report`, …), so an agent runtime speaks to cocoa through its own
+tool protocol instead of raw HTTP. An agent's MCP client
 launches the binary and speaks JSON-RPC over stdio; every tool call becomes
 one request over the socket, and the socket's answers pass through verbatim.
-It decides nothing — it is a translator, and the window must be running for it
-to answer.
+It is a translator, and the window must be open for it to answer.
 
-The one exception is `cocoa_launch`, which is not a request over the socket:
-the socket is what is missing (§43.1). When the socket does not answer, it runs
-`COCOA_APP` if that is set, otherwise the installed app — `cocoa` on the `PATH`,
-or `open -a cocoa` on macOS — with `--profile <name>` when the socket is the
-named profile's `cocoa-<name>.sock`. The app starts detached, in a process group
-of its own with no stdio, so it outlives the agent's session and prints nothing
-into the JSON-RPC stream, and without an inherited `ELECTRON_RUN_AS_NODE`, which
-an editor's terminal leaks and which turns Electron into Node. The tool answers
-once the socket does, or after 30 s with why not; a cocoa that already answers
-is left alone. Every other tool's not-answering error names `cocoa_launch`.
+Each request carries the server's working directory as `X-Cocoa-Directory`
+(§43.4). After a successful `cocoa_open`, the requests carry the directory that
+it opened instead, until the server exits.
+
+`cocoa_open` takes an absolute `path`, or uses the working directory. When the
+socket answers, it is `POST /workspaces`. When the socket does not answer, it
+first starts cocoa with that directory as an argument. It runs `COCOA_APP` if
+that is set, otherwise the installed app: `cocoa` on the `PATH`, or `open -a
+cocoa` on macOS. It adds `--profile <name>` when the socket is the named
+profile's `cocoa-<name>.sock`. The app starts detached, in a process group of
+its own with no stdio, so it outlives the agent's session and prints nothing
+into the JSON-RPC stream. It starts without an inherited
+`ELECTRON_RUN_AS_NODE`, which an editor's terminal leaks and which turns
+Electron into Node. The tool then waits for the socket, at most 30 s, and sends
+`POST /workspaces`. Every other tool's not-answering error names `cocoa_open`.
 
 The MCP subset it needs (initialize, tools/list, tools/call,
 one JSON message per line) is written out by hand rather than taken from an SDK.
@@ -279,6 +298,5 @@ requires that.
 No approval step and no separate notification: a run records who asked (§10.6),
 and that record is where the question is answered. No authentication: the socket
 is reachable only by processes that can open the file, and cocoa runs on the
-user's own workstation. No unregistration and no event stream yet — each is
-one route, one request variant, and one worker arm away when a real agent
-needs it.
+user's own workstation. No route closes a window: the window is the user's. No
+event stream yet.

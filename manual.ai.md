@@ -14,14 +14,15 @@ The rules, in short — each is explained in the first document:
 
 - Launch, follow and report through cocoa; never `sbatch` or `ssh` a run by
   hand. A quick test is a small smoke experiment.
-- If cocoa does not answer, open it with `cocoa_launch` and tell the user;
-  never restart or replace a cocoa that is running.
+- If cocoa does not answer, or the folder is not open, open the folder that
+  holds the experiments with `cocoa_open` and tell the user. Never restart or
+  replace a cocoa that is running.
 - Change an experiment in its folder, and say what you changed.
 - Put executables and their material in place through `check` and `deploy`.
 - Never edit `runs/` or `report/`.
 - Cancel only a run the user named, or one you started; say which, and why.
 - Lock or unlock a report only when the user asks; a locked one is theirs.
-- Ask the user to remove a folder from the window.
+- Ask the user to close a window when that is needed. You cannot.
 
 Live state — the experiments, their parameters, their runs — comes from cocoa
 itself: call `cocoa_help` first. Where these documents and the

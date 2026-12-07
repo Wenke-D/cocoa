@@ -49,12 +49,13 @@ describe('recover', () => {
   })
 
   // An overlay mid-operation answers for itself; closing it here would throw
-  // that answer away — including the confirmation of a removal that worked.
+  // that answer away — including the confirmation of a delete that worked.
   it('leaves a busy overlay open even when its subject disappears', () => {
-    send({ kind: 'entity-upserted', entity: entity('solver') })
-    app.overlay = { kind: 'confirm_remove', entity_id: 'solver', error: null, busy: true }
+    send({ kind: 'job-run-upserted', run: job_run('0', 'solver') })
+    const target = { kind: 'job_run', job_id: 'solver', run_id: '0' } as const
+    app.overlay = { kind: 'confirm_delete', target, error: null, busy: true }
 
-    send({ kind: 'entity-removed', id: 'solver' })
+    send({ kind: 'job-run-removed', job_id: 'solver', id: '0' })
     expect(app.overlay).not.toBeNull()
 
     app.overlay.busy = false

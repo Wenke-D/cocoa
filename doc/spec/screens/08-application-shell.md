@@ -77,7 +77,7 @@ The sidebar hosts exactly one view at a time, chosen by the activity bar (§8.2)
 
 The `Explorer` view contains:
 
-1. Title row, whose one action is a `+` icon button opening `Add Folder` (§11.5).
+1. Title row, whose one action is a folder icon button, `Open folder` (§11.5).
 2. `CAMPAIGNS` section.
 3. `JOBS` section.
 

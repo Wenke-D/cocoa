@@ -19,7 +19,7 @@ import type { CampaignMembersFile, CampaignRecord, RunRecord } from '../record'
 import { primary_report_path, report_dir, report_on_disk } from '../report_paths'
 import { locked_refusal } from '../report_lock'
 import { is_terminal } from '../status'
-import { write_atomic } from '../store'
+import { write_atomic } from '../write_atomic'
 import type { Campaign } from './campaign'
 import { campaign_status } from './status'
 
@@ -280,7 +280,13 @@ export async function campaign_report(
   ]
   let invocation: Invocation
   try {
-    invocation = await invoke.run(campaign.path, argv, engine.config.report_timeout)
+    invocation = await invoke.run(
+      campaign.path,
+      argv,
+      engine.config.report_timeout,
+      {},
+      engine.closing.signal
+    )
   } catch (cause) {
     throw EngineError.io(campaign.path, cause)
   } finally {

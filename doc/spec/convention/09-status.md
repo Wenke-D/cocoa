@@ -86,10 +86,10 @@ reason.
 ## 9.2 Members that cannot be resolved
 
 A campaign run's members are ordinary job runs living in their own jobs' folders,
-referenced by `{run_id, job name}`. If that job is unregistered later, or its
+referenced by `{run_id, job name}`. If that job leaves the workspace, or its
 record is gone, the member cannot be resolved.
 
 The campaign run then reads `ERROR`, and **names the members it cannot find** —
 their job names are in the record, so cocoa always knows which ones are missing.
-Re-registering the job heals every one of its member rows and the campaign returns
+Bringing the job's folder back heals every one of its member rows and the campaign returns
 to its real status.

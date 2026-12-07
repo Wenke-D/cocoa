@@ -61,7 +61,7 @@ start that cannot ask whether what it runs is in place may launch against a
 half-copied executable, which is worse than either (§7.5).
 
 *Consequence worth stating plainly: a folder with no way to cancel its work
-cannot be registered at all. Such a folder needs a `cancel` script even if all
+does not load, and cannot start. Such a folder needs a `cancel` script even if all
 it does is exit 0 — and a folder with nothing to deploy needs a `check` that
 always answers `CURRENT` and a `deploy` that exits 0.*
 

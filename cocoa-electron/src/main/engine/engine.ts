@@ -1,5 +1,5 @@
-// The engine: every operation the convention defines, over registered
-// folders (convention §1–§12). **Memory is the truth**: the whole domain
+// The engine: every operation the convention defines, over the folders of
+// one workspace (convention §1–§12). **Memory is the truth**: the whole domain
 // state lives in memory, reads never touch the disk, and writes go through
 // to the experiment folder. Script invocations are async, because the
 // Electron main process must not block.
@@ -58,9 +58,11 @@ export class Engine extends Memory {
   readonly awaiting_members = new AwaitingMembers()
   /** Members being run again while their new run starts (§8.5), as `replace.ts` keys them. */
   readonly replacing = new Set<string>()
+  /** Aborted by `close`: kills the report scripts still running. */
+  readonly closing = new AbortController()
 
-  constructor(store_path: string, config: Config = DEFAULT_CONFIG) {
-    super(store_path)
+  constructor(root: string, config: Config = DEFAULT_CONFIG) {
+    super(root)
     this.config = config
     this.in_flight = new InFlight(this)
     this.deploys = new Deploys(this)
@@ -224,10 +226,20 @@ export class Engine extends Memory {
     return this.in_flight.count()
   }
 
-  /** The close (§10): deploys first, since a deploy that lands would launch. */
-  abandon_launches(): void {
+  /**
+   * The close (§5.3, §10): deploys first, since a deploy that lands would
+   * launch. Reports still running are killed; they stay due on disk, and the
+   * next open runs them.
+   */
+  override close(): void {
     this.deploys.abandon()
     this.in_flight.abandon()
+    super.close()
+    this.closing.abort()
+  }
+
+  protected override in_use(folder: string): boolean {
+    return this.deploys.holds_any(folder) || this.in_flight.holds_any(folder)
   }
 
   // ------------------------------------------------------------------

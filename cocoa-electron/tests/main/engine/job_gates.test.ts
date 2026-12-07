@@ -18,7 +18,6 @@ describe('one job is checked and deployed by one start at a time', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'solver')
     const cocoa = engine(dir)
-    cocoa.register(job)
     write(job, 'check-state', 'STALE')
     write(job, 'deploy-hold', '')
 

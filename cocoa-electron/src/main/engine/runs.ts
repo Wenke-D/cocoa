@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { EngineError } from './errors'
-import { write_atomic } from './store'
+import { write_atomic } from './write_atomic'
 
 export interface RunView<R> {
   run_id: number
@@ -26,8 +26,12 @@ export class Runs<R extends { run_id: number }> {
   /** Each run's record, or the error reading it, by run id. */
   private readonly slots = new Map<number, RecordSlot<R>>()
 
-  constructor(folder: string) {
+  /** Whether the workspace has closed, after which nothing here is written (§5.3). */
+  private readonly closed: () => boolean
+
+  constructor(folder: string, closed: () => boolean) {
     this.folder = folder
+    this.closed = closed
     let entries: string[]
     try {
       entries = fs.readdirSync(path.join(folder, 'runs'))
@@ -88,6 +92,7 @@ export class Runs<R extends { run_id: number }> {
    * have a run `0`.
    */
   next_id(): number {
+    this.refuse_if_closed()
     if (this.slots.size === 0) {
       return 0
     }
@@ -96,6 +101,7 @@ export class Runs<R extends { run_id: number }> {
 
   /** Memory first, then the folder. */
   write(record: R): void {
+    this.refuse_if_closed()
     this.slots.set(record.run_id, { record, error: null })
     write_atomic(this.record_path(record.run_id), JSON.stringify(record, null, 2))
   }
@@ -106,8 +112,15 @@ export class Runs<R extends { run_id: number }> {
    * in it are left as they are.
    */
   drop(run_id: number): void {
+    this.refuse_if_closed()
     this.slots.delete(run_id)
     fs.rmSync(this.record_path(run_id), { force: true })
+  }
+
+  private refuse_if_closed(): void {
+    if (this.closed()) {
+      throw EngineError.validation(`the window on ${this.folder} has closed`)
+    }
   }
 
   private record_path(run_id: number): string {

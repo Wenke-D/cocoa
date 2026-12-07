@@ -12,7 +12,7 @@
   (ui-system.md).
 -->
 <script lang="ts">
-  import { add_folder } from '../commands'
+  import { open_folder } from '../commands'
   import { app } from '../state.svelte'
   import { active_run_count } from '../world_queries'
   import { Button } from '$lib/components/ui/button'
@@ -62,16 +62,21 @@
         <span class="spin" aria-hidden="true">
           <LoaderCircleIcon size={14} strokeWidth={1.75} />
         </span>
-        Reading registered experiment folders.
+        Reading the experiment folders.
       </p>
     </section>
   {:else if app.world.entities.length === 0}
     <!-- §12: an ordinary absence, never an error. -->
     <section class="state">
       <p class="line">
-        No experiments are registered. Add a folder that contains a valid experiment manifest.
+        {#if app.directory === null}
+          No folder is open. Open the folder that holds your experiments.
+        {:else}
+          No experiments in {app.directory}. cocoa looks for a cocoa.toml in this folder and up to
+          two levels below it.
+        {/if}
       </p>
-      <div class="action"><Button onclick={add_folder}>Add Folder</Button></div>
+      <div class="action"><Button onclick={open_folder}>Open Folder</Button></div>
     </section>
   {:else}
     <section class="state">

@@ -19,7 +19,6 @@ describe('reports', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'flaky-report')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
@@ -43,7 +42,6 @@ describe('reports', () => {
     const job = job_folder(dir, name)
     write_script(job, 'report.sh', script)
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
@@ -86,7 +84,6 @@ describe('failed runs', () => {
     const job = job_folder(dir, 'cfd-solver')
     telling_report(job)
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
 
@@ -127,7 +124,6 @@ describe('failed runs', () => {
     const job = job_folder(dir, 'healthy')
     telling_report(job)
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
 
@@ -143,7 +139,6 @@ describe('failed runs', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'broken-report')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
 
@@ -167,7 +162,6 @@ describe('failed runs', () => {
     const job = job_folder(dir, 'slow-report')
     write_script(job, 'report.sh', 'sleep 5\n')
     const cocoa = engine(dir, { ...DEFAULT_CONFIG, report_timeout: 200 })
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
 
@@ -183,7 +177,6 @@ describe('failed runs', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'rerun')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
 
@@ -218,7 +211,6 @@ describe('failed runs', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'old-failure')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
 
@@ -244,7 +236,6 @@ describe('failed runs', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'closed-mid-report')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'FAILED')
@@ -260,7 +251,6 @@ describe('failed runs', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'owed')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'FAILED')
@@ -277,7 +267,6 @@ describe('failed runs', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'stopped')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
 
@@ -298,8 +287,6 @@ describe('failed runs', () => {
     const job = job_folder(dir, 'member-job')
     const campaign = campaign_folder(dir, 'nightly', ['member-job'])
     const cocoa = engine(dir)
-    cocoa.register(job)
-    cocoa.register(campaign)
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     const member = start.members[0].run_id
@@ -330,7 +317,6 @@ describe('re-running a report by hand', () => {
     const job = job_folder(dir, name)
     telling_report(job)
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', status)
@@ -414,7 +400,7 @@ describe('re-running a report by hand', () => {
 
     // An ERROR that never completed has nothing to report on.
     const orphan = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
-    cocoa.abandon_launches()
+    cocoa.close()
     await cocoa.refresh()
     expect(cocoa.job(job).runs.record(orphan).status).toBe('ERROR')
     expect(throws(() => cocoa.request_report(job, orphan))).toContain('cannot be reported')

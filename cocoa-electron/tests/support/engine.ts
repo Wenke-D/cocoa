@@ -1,11 +1,9 @@
-import path from 'node:path'
 import { Engine } from '../../src/main/engine/engine'
 import type { Config } from '../../src/main/engine/config'
 
+/** An engine on the workspace `dir`: it finds the experiment folders made there. */
 export function engine(dir: string, config?: Config): Engine {
-  return config === undefined
-    ? new Engine(path.join(dir, 'store.json'))
-    : new Engine(path.join(dir, 'store.json'), config)
+  return new Engine(dir, config)
 }
 
 /**

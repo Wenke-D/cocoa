@@ -1,7 +1,8 @@
 # 26. The Engine Boundary
 
 The engine is the whole domain: manifests, templates, the run lifecycle, the
-poll protocol, reports, cancel, campaign fan-out. It lives in the **main process**
+poll protocol, reports, cancel, campaign fan-out. Each workspace has its own
+(convention §5). It lives in the **main process**
 (`src/main/engine/`) and the renderer never contains a copy of any of it.
 
 The renderer reads a snapshot and asks for operations by name. It must not
@@ -13,8 +14,6 @@ mutate domain state, and there must be no path by which it could.
 // index.ts are wiring: call one of these, publish, answer.
 start(engine, name, parameters, trigger): StartResult
 cancel(engine, target): CancelResult
-addFolder(engine, picked): AddFolderResult
-remove_folder(engine, entity_id): RemoveFolderResult
 report(engine, target): ReportResult
 rerun_report(engine, target): RerunReportResult
 refresh(engine): RefreshReport
@@ -43,21 +42,23 @@ memory first and are then written through to the experiment folders, so the
 folders stay the record ([convention §12](../convention/12-what-cocoa-writes.md)) without being on the read path.
 
 cocoa's own files are cocoa's alone: run records are read once, when a folder
-is first seen (startup, or its registration), and never re-scanned — an
+is first seen (the workspace opens, or the scan finds it), and never re-scanned — an
 outside edit shows up at the next open, not the next tick. Manifests stay the
-user's authored files, so each refresh tick re-reads `cocoa.toml` and an edit
-lands within 3 s.
+user's authored files, so each refresh tick scans the workspace and re-reads each
+`cocoa.toml` (convention §5.1). An edit, a new folder or a lost one lands
+within 3 s.
 
-`store.json` persists only what is not in the folders — the registered folders
-and which side each is on, jobs or campaigns, and nothing else — not the runs,
-which live in the folders, and not a run-id counter, which was retired in
-favour of deriving an id from the experiment's own records (convention §5).
+The engine keeps no file of its own. The directory says which experiments
+there are, and the experiments' own records give the next run id (convention
+§5.4). In memory there are two maps, of `Job` and `Campaign`. Each entry holds
+its manifest as last read and its runs, and there is no type over both. A
+folder whose manifest breaks stays on its side with the error. A manifest that
+changes kind moves the folder across.
 
-The kind is remembered so that a folder whose manifest breaks stays listed as
-what it was, carrying the error; a manifest that changes kind moves the folder
-across, and the store follows (convention §5). In memory that is two maps, of
-`Job` and `Campaign`, each holding its manifest as last read and its runs — there
-is no type over both.
+`close()` ends an engine when its window closes. It abandons the deploys and
+launches in flight (convention §10), and kills the report scripts that run. A
+killed report stays due for the next open. After that, the engine refuses every
+write, because another engine may have the folder.
 
 ## 26.2 Guarded Writes, No Queue
 

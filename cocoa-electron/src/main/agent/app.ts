@@ -4,15 +4,17 @@
 // answers for them.
 
 import express from 'express'
-import type { AgentDeps, AgentResponse } from './answer'
+import type { Maybe } from '@shared/maybe'
+import { empty, some } from '@shared/maybe'
+import type { AgentDeps, AgentHost, AgentResponse } from './answer'
 import { failure } from './answer'
 import { cancel_run } from './cancel'
 import { help } from './help'
 import { lock_report } from './lock'
 import { campaign_detail, job_detail, list_entities } from './reads'
-import { register_folder } from './register'
 import { rerun_report } from './report'
 import { start_run } from './start'
+import { list_workspaces, open_workspace } from './workspaces'
 
 /**
  * The most a request body may be. A start's parameters are a handful of short
@@ -31,8 +33,14 @@ function text_of(body: unknown): string {
   return typeof body === 'string' ? body : ''
 }
 
+/** The directory a request is made from: `X-Cocoa-Directory`, percent-encoded (§43.4). */
+function directory_of(request: express.Request): Maybe<string> {
+  const header = request.get('X-Cocoa-Directory')
+  return header === undefined || header === '' ? empty() : some(decodeURIComponent(header))
+}
+
 /** The routes. Kept in one place so the whole surface is readable at once. */
-export function agent_app(deps: AgentDeps): express.Express {
+export function agent_app(host: AgentHost): express.Express {
   const app = express()
   // Two headers the wire does not need: the advert, and cache validators on
   // replies nothing ever caches.
@@ -45,49 +53,80 @@ export function agent_app(deps: AgentDeps): express.Express {
   // enforced here — on the declared length first.
   app.use(express.text({ type: () => true, limit: MAX_BODY }))
 
+  /** Answers from the workspace the request is for, or `409` when none is. */
+  const within =
+    <P>(
+      answer: (deps: AgentDeps, params: P, body: string) => AgentResponse | Promise<AgentResponse>
+    ) =>
+    async (request: express.Request<P>, response: express.Response): Promise<void> => {
+      let directory: Maybe<string>
+      try {
+        directory = directory_of(request as express.Request)
+      } catch {
+        reply(response, failure(400, 'X-Cocoa-Directory is not percent-encoded'))
+        return
+      }
+      const located = host.locate(directory)
+      reply(
+        response,
+        located.ok
+          ? await answer(located.deps, request.params, text_of(request.body))
+          : failure(409, located.message)
+      )
+    }
+
   app.get('/help', (_request, response) => reply(response, help()))
-  app.get('/jobs', (_request, response) =>
-    reply(response, list_entities(deps.current_world(), 'Job'))
+  app.get('/workspaces', (_request, response) => reply(response, list_workspaces(host)))
+  app.post('/workspaces', (request, response) =>
+    reply(response, open_workspace(text_of(request.body), host))
   )
-  app.get('/campaigns', (_request, response) =>
-    reply(response, list_entities(deps.current_world(), 'Campaign'))
+  app.get(
+    '/jobs',
+    within((deps) => list_entities(deps.current_world(), 'Job'))
   )
-  app.get('/jobs/:name', (request, response) =>
-    reply(response, job_detail(deps.current_world(), request.params.name))
+  app.get(
+    '/campaigns',
+    within((deps) => list_entities(deps.current_world(), 'Campaign'))
   )
-  app.get('/campaigns/:name', (request, response) =>
-    reply(response, campaign_detail(deps.current_world(), request.params.name))
+  app.get(
+    '/jobs/:name',
+    within<{ name: string }>((deps, { name }) => job_detail(deps.current_world(), name))
   )
-  app.post('/experiments', (request, response) =>
-    reply(response, register_folder(text_of(request.body), deps))
+  app.get(
+    '/campaigns/:name',
+    within<{ name: string }>((deps, { name }) => campaign_detail(deps.current_world(), name))
   )
-  app.post('/experiments/:name/runs', async (request, response) =>
-    reply(response, await start_run(request.params.name, text_of(request.body), deps))
+  app.post(
+    '/experiments/:name/runs',
+    within<{ name: string }>((deps, { name }, body) => start_run(name, body, deps))
   )
-  app.post('/experiments/:name/runs/:run_id/report', (request, response) =>
-    reply(
-      response,
-      rerun_report(request.params.name, request.params.run_id, text_of(request.body), deps)
+  app.post(
+    '/experiments/:name/runs/:run_id/report',
+    within<{ name: string; run_id: string }>((deps, { name, run_id }, body) =>
+      rerun_report(name, run_id, body, deps)
     )
   )
-  app.post('/experiments/:name/runs/:run_id/report/lock', (request, response) =>
-    reply(
-      response,
-      lock_report(request.params.name, request.params.run_id, text_of(request.body), deps)
+  app.post(
+    '/experiments/:name/runs/:run_id/report/lock',
+    within<{ name: string; run_id: string }>((deps, { name, run_id }, body) =>
+      lock_report(name, run_id, body, deps)
     )
   )
-  app.post('/experiments/:name/runs/:run_id/cancel', async (request, response) =>
-    reply(response, await cancel_run(request.params.name, request.params.run_id, deps))
+  app.post(
+    '/experiments/:name/runs/:run_id/cancel',
+    within<{ name: string; run_id: string }>((deps, { name, run_id }) =>
+      cancel_run(name, run_id, deps)
+    )
   )
 
   // A place spoken to with the wrong verb, then everything that is no place.
   const surface = [
     '/help',
+    '/workspaces',
     '/jobs',
     '/campaigns',
     '/jobs/:name',
     '/campaigns/:name',
-    '/experiments',
     '/experiments/:name/runs',
     '/experiments/:name/runs/:run_id/report',
     '/experiments/:name/runs/:run_id/report/lock',

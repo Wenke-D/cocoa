@@ -24,17 +24,6 @@ head must not push the history off the first screen — the history is what the
 page is opened for, and a page that has to be scrolled before every glance is a
 page that is scrolled all day.
 
-`Remove` (§36) is at the **foot** of the page, under the history, after a rule
-and a line saying what it does — `Take this job out of the Explorer. The folder,
-its runs and its reports stay on disk.` Not beside Launch: a frequent button's
-neighbour is the one clicked by mistake, and removal is the least frequent action
-here. Red like every way of taking something away, a minus sign before the word,
-tooltip `Remove from Explorer — the folder stays on disk` — the same removal the
-Explorer's row menu offers, one modal behind both, and red in all three places:
-the button, the menu item, the modal's confirm. Not an icon alone: a folder sign
-by itself read as "open the folder". Not a bin: nothing on disk is deleted.
-Remove stays available when the manifest is invalid.
-
 Once the experiment has a history, a row of four small panels sums it up:
 `Runs`, `Active` (blue), `Succeeded` (green), `Failed` (red, `Error`
 included) — the numbers the page is opened for, before any row is read. A zero
@@ -77,9 +66,6 @@ History 12
 ┌──────────────────────────────────────────────────────────────────┐
 │ …                                                                │
 └──────────────────────────────────────────────────────────────────┘
-──────────────────────────────────────────────────────────────────────
-Take this job out of the Explorer. The folder, its runs     [⊖ Remove]
-and its reports stay on disk.
 ```
 
 When the manifest is invalid:

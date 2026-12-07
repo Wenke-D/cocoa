@@ -16,10 +16,7 @@ const api = {
 
   delete_run: (target: unknown): Promise<unknown> => ipcRenderer.invoke('cocoa:delete_run', target),
 
-  add_folder: (): Promise<unknown> => ipcRenderer.invoke('cocoa:add_folder'),
-
-  remove_folder: (entity_id: string): Promise<unknown> =>
-    ipcRenderer.invoke('cocoa:remove_folder', entity_id),
+  open_folder: (): Promise<unknown> => ipcRenderer.invoke('cocoa:open_folder'),
 
   report: (target: unknown): Promise<unknown> => ipcRenderer.invoke('cocoa:report', target),
 

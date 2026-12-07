@@ -17,8 +17,6 @@ describe('campaigns', () => {
     const good = job_folder(dir, 'ok-job')
     const campaign = campaign_folder(dir, 'nightly', ['ok-job'])
     const cocoa = engine(dir)
-    cocoa.register(good)
-    cocoa.register(campaign)
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
 
@@ -39,8 +37,6 @@ describe('campaigns', () => {
     const job = job_folder(dir, 'sweep-job')
     const campaign = campaign_folder(dir, 'nightly', ['sweep-job'])
     const cocoa = engine(dir)
-    cocoa.register(job)
-    cocoa.register(campaign)
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
 
@@ -63,8 +59,6 @@ describe('campaigns', () => {
     const job = job_folder(dir, 'sweep-job')
     const campaign = campaign_folder(dir, 'nightly', ['sweep-job'])
     const cocoa = engine(dir)
-    cocoa.register(job)
-    cocoa.register(campaign)
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
 
@@ -115,8 +109,6 @@ describe('regenerating a campaign’s members first', () => {
     const jobs: [string, string] = [job_folder(dir, 'job-a'), job_folder(dir, 'job-b')]
     const campaign = campaign_folder(dir, 'nightly', ['job-a', 'job-b'])
     const cocoa = engine(dir)
-    jobs.forEach((job) => cocoa.register(job))
-    cocoa.register(campaign)
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     jobs.forEach((job) => write(job, 'poll-state', 'COMPLETED'))
@@ -235,8 +227,6 @@ describe('regenerating a campaign’s members first', () => {
     const job = job_folder(dir, 'job-a')
     const campaign = campaign_folder(dir, 'nightly', ['job-a'])
     const cocoa = engine(dir)
-    cocoa.register(job)
-    cocoa.register(campaign)
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
 
@@ -269,8 +259,6 @@ describe('regenerating a campaign’s members first', () => {
     const job = job_folder(dir, 'job-a')
     const campaign = campaign_folder(dir, 'nightly', ['job-a'])
     const cocoa = engine(dir)
-    cocoa.register(job)
-    cocoa.register(campaign)
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'FAILED no convergence')

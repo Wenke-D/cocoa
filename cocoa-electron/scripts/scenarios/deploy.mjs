@@ -1,6 +1,6 @@
-// Registration and deploy over the agent socket (§43, convention §7.5,
-// §7.6), with the window watching. Nothing is registered at launch: the
-// agent registers `solver-gpu` itself, its first start finds nothing
+// Opening a folder and deploying over the agent socket (§43, convention §7.5,
+// §7.6), with the window watching. No folder is open at launch: the agent
+// opens the library itself, and `solver-gpu`'s first start finds nothing
 // deployed and deploys, and a start made after its config changed — while
 // that first run is still live — is refused by the check's CONFLICT.
 
@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 
-export const seed = 'library-only'
+export const open = []
 
 function call(socket_path, method, route_path, body) {
   return new Promise((resolve, reject) => {
@@ -44,28 +44,27 @@ export async function run({ page, shot, log, wait_text, library, socket_path }) 
   await wait_text('Explorer', 20_000)
   const folder = path.join(library, 'jobs/solver-gpu')
 
-  // Registration takes the + path: the folder appears in the window.
-  const registered = await call(
-    socket_path,
-    'POST',
-    '/experiments',
-    JSON.stringify({ path: folder })
-  )
-  log('POST /experiments →', registered.status, registered.text)
-  expect_status(registered, 201, 'register')
+  // Nothing is open, so there is nothing to read, and the answer says what to do.
+  const early = await call(socket_path, 'GET', '/jobs')
+  log('GET /jobs →', early.status, early.text)
+  expect_status(early, 409, 'a read with no folder open')
+
+  // The folder opens in the window that had none.
+  const open_body = (directory) => JSON.stringify({ path: directory })
+  const first = await call(socket_path, 'POST', '/workspaces', open_body(library))
+  log('POST /workspaces →', first.status, first.text)
+  expect_status(first, 201, 'open')
   await page.locator('aside').getByText('solver-gpu').waitFor({ timeout: 10_000 })
 
-  const again = await call(socket_path, 'POST', '/experiments', JSON.stringify({ path: folder }))
-  log('POST /experiments again →', again.status, again.text)
-  expect_status(again, 200, 'register again')
-  const relative = await call(
-    socket_path,
-    'POST',
-    '/experiments',
-    JSON.stringify({ path: 'jobs/solver-gpu' })
-  )
-  log('POST /experiments relative →', relative.status, relative.text)
-  expect_status(relative, 400, 'register relative')
+  const inside = await call(socket_path, 'POST', '/workspaces', open_body(folder))
+  log('POST /workspaces inside it →', inside.status, inside.text)
+  expect_status(inside, 200, 'open a folder inside it')
+  const around = await call(socket_path, 'POST', '/workspaces', open_body(path.dirname(library)))
+  log('POST /workspaces around it →', around.status, around.text)
+  expect_status(around, 400, 'open a folder around it')
+  const relative = await call(socket_path, 'POST', '/workspaces', open_body('jobs'))
+  log('POST /workspaces relative →', relative.status, relative.text)
+  expect_status(relative, 400, 'open a relative path')
 
   // Nothing deployed yet: the first start deploys before it launches.
   const started = await call(
@@ -112,5 +111,5 @@ export async function run({ page, shot, log, wait_text, library, socket_path }) 
   if (runs.length !== 1) {
     throw new Error(`a refused start left a run behind: ${runs.length} runs`)
   }
-  log('registration, deploy and conflict all went through the socket')
+  log('opening, deploy and conflict all went through the socket')
 }

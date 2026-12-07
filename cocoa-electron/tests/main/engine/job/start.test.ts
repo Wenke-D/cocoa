@@ -14,7 +14,6 @@ describe('job lifecycle', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'solver-gpu')
     const cocoa = engine(dir)
-    cocoa.register(job)
 
     const run_id = await cocoa.start_job(job, { size: '256' }, { gpu: '0' }, 'human')
     expect(await settle(cocoa)).toEqual([])
@@ -51,7 +50,6 @@ describe('job lifecycle', () => {
     const job = job_folder(dir, 'broken-launch')
     write_script(job, 'launch.sh', "echo 'cluster refused' >&2\nexit 1\n")
     const cocoa = engine(dir)
-    cocoa.register(job)
 
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     expect(run_id).toBe(0)
@@ -78,7 +76,6 @@ describe('job lifecycle', () => {
     const job = job_folder(dir, 'unspawnable')
     fs.rmSync(path.join(job, 'launch.sh'))
     const cocoa = engine(dir)
-    cocoa.register(job)
 
     await failure(cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human'))
     expect(exists(job, 'runs', '0', 'run.json')).toBe(false)
@@ -94,7 +91,6 @@ describe('parameters', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'solver-gpu')
     const cocoa = engine(dir)
-    cocoa.register(job)
 
     // Every field left empty, which is what an untouched start form sends.
     expect(await failure(cocoa.start_job(job, { size: '' }, { gpu: '' }, 'human'))).toContain(
@@ -147,7 +143,6 @@ describe('parameters', () => {
     )
     write_script(job, 'launch.sh', 'printf \'%s\\n\' "$@" > argv\necho "COCOA_RETURN: sub"\n')
     const cocoa = engine(dir)
-    cocoa.register(job)
 
     const run_id = await cocoa.start_job(
       job,
@@ -204,7 +199,6 @@ describe('two starts at once', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'busy')
     const cocoa = engine(dir)
-    cocoa.register(job)
 
     const [first, second] = await Promise.all([
       cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human'),

@@ -33,9 +33,10 @@ the design is what it is:
   in a documented JSON format, next to the experiment that produced them.
 - **They are ordinary files.** `grep` them, commit them, rsync them, read them
   from a notebook. Nothing is locked inside an application.
-- **The folder is portable.** Move it to another machine, register it there, and
+- **The folder is portable.** Move it to another machine, open it there, and
   its history comes with it.
-- **You can edit them by hand**, and cocoa will notice within a tick.
+- **You can edit them by hand.** cocoa reads the records when you open the
+  folder, so close its window first.
 
 What cocoa holds in memory is a working copy, rebuilt from those folders and
 written back through to them. Nothing important lives only in the app.
@@ -48,7 +49,7 @@ blocks a start because something else is running.
 
 **A Campaign** is a fan-out. It does not contain Jobs and it is not a pipeline.
 When you start one, its plan script returns a list of calls to Jobs *that
-already exist in your Explorer*, each with its own parameters, and cocoa
+are in the same window*, each with its own parameters, and cocoa
 dispatches all of them at once. There is no ordering and no dependency between
 them. The same Job may appear a dozen times with a dozen parameter sets — a
 sweep is what a Campaign is for.
@@ -60,8 +61,16 @@ Explorer row tell you which way you came.
 
 ## What using it looks like
 
-1. **Add a folder.** The `+` in the Explorer opens your operating system's own
-   folder picker. One pick is one experiment.
+1. **Open a folder.** The folder button in the Explorer opens your operating
+   system's own folder picker, and `cocoa <directory>` does the same from a
+   terminal. cocoa lists the experiments in that folder and up to two levels
+   below it. It does not look for more experiments inside an experiment. Open
+   the folder that holds both a Campaign and its Jobs: a Campaign sees only the
+   Jobs in its own window.
+   Each folder has a window of its own, as in VS Code, and open folders cannot
+   contain each other. cocoa follows the runs of a folder while its window is
+   open, and catches up when you open it again. Closing the last window quits
+   cocoa, and the next start opens the folders that were open.
 2. **Start a run.** The Start page shows the parameters this experiment's
    manifest declares, empty. A start means *launched*: the run appears the
    moment its script is spawned, before the cluster has said anything.
@@ -95,8 +104,8 @@ its report does: the cluster's verdict is not the report's to change.
 
 ## Driven by an agent, too
 
-cocoa answers on a Unix socket while its window is open — and when it is not,
-an agent may open the window itself — and an agent can list experiments, read
+cocoa answers on a Unix socket while a window is open. When none is, an agent
+may open one itself. An agent can list experiments, read
 runs, and start them through it — the same operations a click uses, on the same
 engine, landing on the same screen. Every run records who
 asked: **you**, an **agent**, or the **campaign** that dispatched it.
@@ -112,7 +121,7 @@ not looking. See [working with an agent](agents.md).
 - Not a build system. Your deploy script builds and copies; cocoa only asks
   your check whether it needs to.
 - Not a pipeline or DAG tool. A Campaign fans out; it does not sequence.
-- Not a server, and not multi-user. It is one window on one workstation.
+- Not a server, and not multi-user. It is an app on one workstation.
 - Not a place your data lives. It is a view of folders that were already yours.
 
 ## Beside a workflow tool

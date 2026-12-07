@@ -1,4 +1,4 @@
-//! Opening cocoa when it is not running (§43.1): the user's own window, on
+//! Starting cocoa when it is not running (§43.1): the user's own window, on
 //! their screen, started as the desktop starts it — never a hidden or
 //! headless engine. The interface still exists only while that window runs;
 //! this opens the window rather than working around it. It lives here because
@@ -14,18 +14,10 @@ use crate::socket_client::{http, socket_dir, socket_path};
 /// AppImage mounts itself before Electron even begins.
 const READY_WITHIN: Duration = Duration::from_secs(30);
 
-/// Starts cocoa unless it already answers, and waits until it does. The
-/// sentence returned is the tool's answer either way.
-pub(crate) fn launch() -> Result<String, String> {
+/// Starts cocoa on `directory`, and waits until it answers.
+pub(crate) fn launch(directory: &str) -> Result<(), String> {
     let socket = socket_path();
-    if answering() {
-        return Ok(format!(
-            "cocoa is already running, answering on {}.",
-            socket.display()
-        ));
-    }
-
-    let mut command = app_command(profile_of(&socket));
+    let mut command = app_command(profile_of(&socket), directory);
     let shown = describe(&command);
     // Out of the agent's process group and off its pipes, so cocoa outlives
     // this server and nothing it prints lands in the JSON-RPC stream.
@@ -48,11 +40,7 @@ pub(crate) fn launch() -> Result<String, String> {
     while started.elapsed() < READY_WITHIN {
         std::thread::sleep(Duration::from_millis(250));
         if answering() {
-            return Ok(format!(
-                "Started cocoa (`{shown}`); it is answering on {}. Its window is open on \
-                 the user's screen.",
-                socket.display()
-            ));
+            return Ok(());
         }
         // A clean exit is not a failure: a second launch hands over to the
         // cocoa already holding the profile, and macOS's `open` returns at once.
@@ -72,7 +60,7 @@ pub(crate) fn launch() -> Result<String, String> {
     ))
 }
 
-fn answering() -> bool {
+pub(crate) fn answering() -> bool {
     http("GET", "/help", None).is_ok()
 }
 
@@ -93,23 +81,21 @@ fn profile_of(socket: &Path) -> Option<String> {
 
 /// `COCOA_APP` when it is set; otherwise the installed app as the platform
 /// starts it — `cocoa` on the `PATH`, or the app bundle on macOS.
-fn app_command(profile: Option<String>) -> Command {
-    let profile_args = profile.map_or_else(Vec::new, |name| vec!["--profile".to_owned(), name]);
+fn app_command(profile: Option<String>, directory: &str) -> Command {
+    let mut app_args = profile.map_or_else(Vec::new, |name| vec!["--profile".to_owned(), name]);
+    app_args.push(directory.to_owned());
     if let Ok(app) = std::env::var("COCOA_APP") {
         let mut command = Command::new(app);
-        command.args(profile_args);
+        command.args(app_args);
         return command;
     }
     if cfg!(target_os = "macos") {
         let mut command = Command::new("open");
-        command.args(["-a", "cocoa"]);
-        if !profile_args.is_empty() {
-            command.arg("--args").args(profile_args);
-        }
+        command.args(["-a", "cocoa", "--args"]).args(app_args);
         return command;
     }
     let mut command = Command::new("cocoa");
-    command.args(profile_args);
+    command.args(app_args);
     command
 }
 

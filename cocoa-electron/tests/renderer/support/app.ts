@@ -8,7 +8,7 @@
 // reactive notification passes every assertion here. That failure mode is
 // real — an entity's first run once never lit its Explorer dot, with the data
 // perfectly correct underneath — and it is caught where it shows: the
-// `.active-dot` assertion in `scripts/scenarios/remove-folder.mjs`.
+// `.active-dot` assertion in `scripts/scenarios/open-folder.mjs`.
 
 import type { CocoaEvent } from '@shared/protocol'
 import type { CampaignPlanStep, CampaignRun, Entity, JobRun } from '@shared/world'

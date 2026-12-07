@@ -37,7 +37,7 @@ concurrent active runs regardless of how they were started.
 **A Campaign does not define, own, or contain Jobs. A Campaign is not a pipeline.**
 
 A Campaign is a *fan-out launcher*. When started, it returns a list of calls to Jobs
-that **already exist in the Explorer**, each with its own parameter string. The
+that **already exist in the same window's Explorer**, each with its own parameter string. The
 Campaign dispatches all of them at once and then waits.
 
 There is no ordering, no dependency, and no sequencing between the dispatched

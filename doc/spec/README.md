@@ -82,7 +82,7 @@ cites them as `(convention §5)`.
 | **2** | [`cocoa.toml` — a job](convention/02-job-manifest.md) |
 | **3** | [`cocoa.toml` — a campaign](convention/03-campaign-manifest.md) |
 | **4** | [Manifest validation](convention/04-manifest-validation.md) |
-| **5** | [The private store](convention/05-private-store.md) |
+| **5** | [The workspace](convention/05-workspace.md) |
 | **6** | [Invocation rules](convention/06-invocation-rules.md) |
 | **7** | [Job scripts](convention/07-job-scripts.md) |
 | **8** | [Campaign scripts](convention/08-campaign-scripts.md) |

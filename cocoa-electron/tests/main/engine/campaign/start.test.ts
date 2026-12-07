@@ -20,9 +20,6 @@ describe('campaigns', () => {
     const campaign = campaign_folder(dir, 'sweep', ['good-job', 'bad-job'])
 
     const cocoa = engine(dir)
-    cocoa.register(good)
-    cocoa.register(bad)
-    cocoa.register(campaign)
 
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
@@ -53,10 +50,9 @@ describe('campaigns', () => {
     const campaign = campaign_folder(dir, 'broken-plan', [])
     plan_lines(campaign, ['{"job": "ghost", "params": {}}'])
     const cocoa = engine(dir)
-    cocoa.register(campaign)
 
     const message = await failure(cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human'))
-    expect(message).toContain('not a registered job')
+    expect(message).toContain('not a job in the open folder')
     expect(cocoa.campaign(campaign).runs.all()).toEqual([])
   })
 })
@@ -68,9 +64,6 @@ describe('a campaign start', () => {
     const other = job_folder(dir, 'other')
     const campaign = campaign_folder(dir, 'sweep', ['solver', 'other', 'solver'])
     const cocoa = engine(dir)
-    for (const folder of [solver, other, campaign]) {
-      cocoa.register(folder)
-    }
     write(solver, 'check-state', 'STALE')
     write(solver, 'deploy-hold', '')
     write_script(other, 'check.sh', 'echo ran >> check-ran\necho "COCOA_RETURN: CURRENT"\n')
@@ -100,8 +93,6 @@ describe('a campaign start', () => {
     const solver = job_folder(dir, 'solver')
     const campaign = campaign_folder(dir, 'sweep', ['solver', 'solver'])
     const cocoa = engine(dir)
-    cocoa.register(solver)
-    cocoa.register(campaign)
     write(solver, 'check-state', 'STALE')
     write(solver, 'deploy-hold', '')
 
@@ -123,9 +114,6 @@ describe('a campaign start', () => {
     const third = job_folder(dir, 'third')
     const campaign = campaign_folder(dir, 'sweep', ['solver', 'other', 'third'])
     const cocoa = engine(dir)
-    for (const folder of [solver, other, third, campaign]) {
-      cocoa.register(folder)
-    }
     write(solver, 'check-state', 'CONFLICT run 4 is reading the binary')
     write(other, 'check-state', 'STALE')
     write_script(third, 'check.sh', 'exit 2\n')

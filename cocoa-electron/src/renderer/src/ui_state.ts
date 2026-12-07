@@ -2,7 +2,7 @@
 // end: held in `state.svelte.ts` while the page runs, written to localStorage
 // as the page unloads (`flush_ui`), read back at the next launch. The main
 // process never sees any of it; the window's geometry is the main process's
-// own record (`main/shell/window_state.ts`), and the two never meet in one
+// own record (`main/shell/session.ts`), and the two never meet in one
 // object.
 //
 // Deliberately *not* here: where the user was. A launch always opens on the
@@ -42,12 +42,21 @@ export function default_ui_state(): UiState {
   }
 }
 
-const STORAGE_KEY = 'ui-state'
+/** Where earlier builds kept one arrangement for the whole application. */
+const SHARED_KEY = 'ui-state'
+
+/** Each directory's window keeps its own; the page's address names it (`main/shell/window.ts`). */
+function storage_key(): string {
+  const directory = new URLSearchParams(window.location.search).get('directory')
+  return directory === null ? SHARED_KEY : `${SHARED_KEY}:${directory}`
+}
 
 /** The stored state, sanitized — or the defaults when there is nothing yet. */
 export function load_ui_state(): UiState {
   try {
-    const text = from_nullable(window.localStorage.getItem(STORAGE_KEY))
+    const text = from_nullable(
+      window.localStorage.getItem(storage_key()) ?? window.localStorage.getItem(SHARED_KEY)
+    )
     if (text.is_empty()) {
       return default_ui_state()
     }
@@ -60,7 +69,7 @@ export function load_ui_state(): UiState {
 /** Writes the state. A failure costs the arrangement, never the session. */
 export function store_ui_state(state: UiState): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+    window.localStorage.setItem(storage_key(), JSON.stringify(state))
   } catch (error) {
     console.error('ui state:', error)
   }

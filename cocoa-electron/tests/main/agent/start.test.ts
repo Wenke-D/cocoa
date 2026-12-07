@@ -29,7 +29,7 @@ describe('starting a run', () => {
 
   // The name is answered for before the engine is troubled, so an unknown
   // experiment is a 404.
-  it('is a 404 for an experiment that is not registered', async () => {
+  it('is a 404 for an experiment that is not in the workspace', async () => {
     const { status, json } = await ask('POST', '/experiments/ghost/runs')
     expect(status).toBe(404)
     expect(json.error).toBe('No such entity: ghost')

@@ -1,6 +1,6 @@
 # Working with an agent
 
-An AI agent can drive cocoa as you do: register an experiment, start runs,
+An AI agent can drive cocoa as you do: open a folder, start runs,
 follow them, cancel them, re-run a report. It reaches the same engine your window drives,
 and everything it does lands on your screen, stamped `agent`. This page is how
 to connect one, and the rules it should work by. The routes and their exact
@@ -9,7 +9,7 @@ answers are the [agent interface](../spec/agent/43-agent-interface.md).
 ## Connecting
 
 cocoa answers on a Unix socket, `~/.local/share/cocoa/cocoa.sock`, **only
-while its window is open** — though an agent may open it (rule 2). A cocoa started with `--profile <name>` answers on
+while a cocoa window is open**. An agent may open one (rule 2). A cocoa started with `--profile <name>` answers on
 `cocoa-<name>.sock` beside it instead; point an agent there with
 `COCOA_SOCKET_PATH`. An agent reaches it one of two ways:
 
@@ -28,11 +28,11 @@ while its window is open** — though an agent may open it (rule 2). A cocoa sta
   ```
 
   Its tools are `cocoa_help`, `cocoa_list_jobs`, `cocoa_list_campaigns`,
-  `cocoa_job`, `cocoa_campaign`, `cocoa_start`, `cocoa_register`,
-  `cocoa_cancel` and `cocoa_lock_report` — and `cocoa_launch`, which opens
-  cocoa when it is not running (rule 2). It starts `cocoa` from the `PATH`
-  (the app bundle on macOS); set `COCOA_APP` in the server's environment to
-  the cocoa executable when it lives elsewhere.
+  `cocoa_job`, `cocoa_campaign`, `cocoa_start`, `cocoa_cancel`,
+  `cocoa_lock_report` and `cocoa_open`. `cocoa_open` opens a folder, and starts
+  cocoa when it is not running (rule 2). It starts `cocoa` from the `PATH`, or
+  the app bundle on macOS. If cocoa is somewhere else, set `COCOA_APP` in the
+  server's environment to the cocoa executable.
   `cocoa-mcp-server --help-ai` prints where this guidance lives.
 
 - **Over HTTP on the socket**, for a script or a quick look:
@@ -40,6 +40,16 @@ while its window is open** — though an agent may open it (rule 2). A cocoa sta
   ```bash
   curl --unix-socket ~/.local/share/cocoa/cocoa.sock http://localhost/help
   ```
+
+Each window shows one folder, so each request needs to say which window it is
+for. The MCP server sends the directory where the agent runs, and cocoa picks
+the window on that directory, on a parent of it, or on the only open folder
+below it. After `cocoa_open`, the server sends the folder of that
+window instead. If no window matches, or several folders below the
+directory are open, the answer lists them and nothing is done. This is also the
+answer when one folder is open but the agent runs somewhere else. Over
+raw HTTP, send the directory percent-encoded in the `X-Cocoa-Directory` header.
+Without the header, cocoa answers only when exactly one folder is open.
 
 `GET /help` (the `cocoa_help` tool) describes every route from the running
 cocoa itself. Answers carry file locations rather than contents: the agent
@@ -55,16 +65,20 @@ extension.
    through the socket. Never submit or stop work by hand — no `sbatch`, no
    `scancel`, no `ssh` to launch — so that you and the agent look at the same
    runs. A quick test is still a cocoa experiment: make a
-   small smoke job for it and register it with `cocoa_register`.
-2. **If cocoa is not answering, open it, and say so.** The socket exists only
-   while the window is open. When a tool says cocoa is not answering, call
-   `cocoa_launch`: it opens the user's own cocoa window, on their screen, and
-   returns once cocoa answers. Over raw HTTP, start the app the same way,
-   detached — `setsid cocoa >/dev/null 2>&1 &` (`open -a cocoa` on macOS),
-   with `--profile <name>` for a named profile's socket — then wait for the
-   socket. Tell the user you opened it, and leave it open. Never use it to
-   restart or replace a cocoa that is running, and never run cocoa hidden or
-   headless to get around the window.
+   small smoke job for it in the open folder. cocoa lists it within a few
+   seconds.
+2. **If cocoa is not answering, or the folder is not open, open it, and say
+   so.** Call `cocoa_open`. It opens a window on the user's screen, in the cocoa
+   that is running or in a new one, and returns the experiments in it. If the
+   folder is open, or is inside an open one, it uses that window. Open the
+   folder that holds the project's experiments, not each experiment. Over raw
+   HTTP, send `POST /workspaces` with `{"path": "/absolute/folder"}`. If cocoa
+   is not running, start the app detached with the folder as its argument:
+   `setsid cocoa /absolute/folder >/dev/null 2>&1 &`, or
+   `open -a cocoa --args /absolute/folder` on macOS. Add `--profile <name>` for
+   a named profile's socket, then wait for the socket. Tell the user what you
+   opened, and leave it open. Never restart or replace a cocoa that is running.
+   Never run cocoa hidden or headless to get around the window.
 3. **Change an experiment in its folder, deliberately.** The folder is the
    experiment: edit its manifest and scripts there, keep its `description` and
    its report in step with its purpose, and say what changed. Never patch
@@ -86,9 +100,9 @@ extension.
    its run is not deleted (`report_locked` on the run says so). Lock or unlock
    one only when the user asks. When something you were asked to do is
    refused because a report is locked, say so and leave the lock alone.
-8. **What the socket cannot do yet, ask the user to do in the window.** There
-   is no way to take an experiment out of the Explorer: ask, naming the
-   folder.
+8. **The windows are the user's.** There is no way to close one over the
+   socket. cocoa refuses a folder that contains an open one until the user
+   closes that window: ask, naming the folder.
 
 How to write the scripts themselves — and what a report should say — is
 [authoring.md](authoring.md).

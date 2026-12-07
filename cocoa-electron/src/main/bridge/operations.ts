@@ -8,11 +8,9 @@
 
 import fs from 'node:fs'
 import type {
-  AddFolderResult,
   AttachmentsTarget,
   CancelResult,
   CancelTarget,
-  RemoveFolderResult,
   ReplaceTarget,
   ReportResult,
   ReportTarget,
@@ -90,7 +88,7 @@ export async function start_run(
       const start = await engine.start_campaign(campaign.path, parameters, trigger)
       run_id = start.run_id
     } else {
-      return { ok: false, message: `no experiment named \`${name}\` is registered` }
+      return { ok: false, message: `no experiment named \`${name}\` in the open folder` }
     }
     return { ok: true, run_id: String(run_id) }
   } catch (error) {
@@ -194,8 +192,8 @@ export function attachments_location(
   engine: Engine,
   target: AttachmentsTarget
 ): { ok: true; dir: string } | { ok: false; message: string } {
-  if (!engine.registered(target.entity_id)) {
-    return { ok: false, message: `no experiment is registered at ${target.entity_id}` }
+  if (!engine.has(target.entity_id)) {
+    return { ok: false, message: `there is no experiment at ${target.entity_id}` }
   }
   if (!/^\d+$/.test(target.run_id)) {
     return { ok: false, message: `\`${target.run_id}\` is not a run id` }
@@ -215,11 +213,11 @@ export function save_report(
   target: SaveReportTarget,
   destination: string
 ): SaveReportResult {
-  if (!engine.registered(target.entity_id)) {
+  if (!engine.has(target.entity_id)) {
     return {
       ok: false,
       cancelled: false,
-      message: `no experiment is registered at ${target.entity_id}`
+      message: `there is no experiment at ${target.entity_id}`
     }
   }
   if (!/^\d+$/.test(target.run_id)) {
@@ -259,8 +257,8 @@ export async function visualize(
  * The world already says which files exist; this is the content behind one.
  */
 export function read_report(engine: Engine, target: ReportTarget): ReportResult {
-  if (!engine.registered(target.entity_id)) {
-    return { ok: false, message: `no experiment is registered at ${target.entity_id}` }
+  if (!engine.has(target.entity_id)) {
+    return { ok: false, message: `there is no experiment at ${target.entity_id}` }
   }
   if (!/^\d+$/.test(target.run_id)) {
     return { ok: false, message: `\`${target.run_id}\` is not a run id` }
@@ -291,39 +289,5 @@ export function read_report(engine: Engine, target: ReportTarget): ReportResult 
     return { ok: true, format, text: fs.readFileSync(file, 'utf8') }
   } catch (error) {
     return { ok: false, message: `report could not be read: ${(error as Error).message}` }
-  }
-}
-
-/**
- * Registers one picked folder (§11.5, with this form's divergence: the pick
- * is the folder, and nothing beneath it is searched).
- *
- * A folder registers only if its manifest is usable at the moment it is
- * picked; an unusable one is refused with the reason. A folder already in the
- * Explorer is a no-op, and says so rather than reporting a registration that
- * did not happen.
- */
-export function add_folder(engine: Engine, folder: string): AddFolderResult {
-  try {
-    // The entity id is the canonical path, which is what `register` keys by.
-    const registration = engine.register(folder)
-    return { ok: true, entity_id: registration.path, already: registration.already }
-  } catch (error) {
-    return { ok: false, cancelled: false, message: (error as Error).message }
-  }
-}
-
-/**
- * Takes a folder out of the Explorer (§36: *remove from Explorer*, never
- * *delete folder*). Nothing on disk is touched — the manifest, the runs and
- * the reports stay exactly where they are, so adding the folder again brings
- * its whole history back.
- */
-export function remove_folder(engine: Engine, entity_id: string): RemoveFolderResult {
-  try {
-    engine.unregister(entity_id)
-    return { ok: true }
-  } catch (error) {
-    return { ok: false, message: (error as Error).message }
   }
 }

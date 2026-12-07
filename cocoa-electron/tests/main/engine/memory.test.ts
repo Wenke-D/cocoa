@@ -1,110 +1,164 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { load_store } from '../../../src/main/engine/store'
 import { engine, settle } from '../../support/engine'
 import { failure, throws } from '../../support/failure'
-import { write } from '../../support/files'
+import { write, write_script } from '../../support/files'
 import { campaign_folder, job_folder } from '../../support/fixtures'
 import { cleanup_temp_dirs, temp_dir } from '../../support/temp_dir'
 
 afterEach(cleanup_temp_dirs)
 
-describe('registration', () => {
-  // The entity is one the user knows and has run, so a manifest that breaks
-  // later stays listed carrying the error (§11.5). Memory is the truth here,
-  // so the edit lands at the next reconcile — the refresh tick's job.
-  it('keeps an entity whose manifest breaks later, carrying the error', async () => {
+/** A second folder claiming `name`: what a copied experiment is before anyone renames it. */
+function copy_named(dir: string, folder_name: string, name: string): string {
+  const folder = job_folder(dir, folder_name)
+  const manifest = path.join(folder, 'cocoa.toml')
+  fs.writeFileSync(manifest, fs.readFileSync(manifest, 'utf8').replace(folder_name, name))
+  return folder
+}
+
+describe('a manifest that does not load', () => {
+  // The entity is one the user knows and has run, so it stays listed carrying
+  // the error. Memory is the truth here, so the edit lands at the next
+  // reconcile — the refresh tick's job.
+  it('keeps its entity, carrying the error', async () => {
     const dir = temp_dir()
     const folder = job_folder(dir, 'solver')
     const cocoa = engine(dir)
-    cocoa.register(folder)
 
     write(folder, 'cocoa.toml', 'kind = "pipeline"\nname = "solver"\n')
     cocoa.reconcile()
 
-    const jobs = cocoa.jobs()
-    expect(jobs).toHaveLength(1)
-    expect(jobs[0].manifest_error).not.toBeNull()
-
+    expect(cocoa.job(folder).manifest_error?.message).toContain('kind')
     expect(await failure(cocoa.start_job(folder, {}, {}, 'human'))).toContain('kind')
   })
 
-  // The store remembers which side a folder registered on, so a manifest
-  // found broken at the next open still lands there, carrying the error.
-  it('opens a job whose manifest broke while cocoa was closed, as a job', () => {
+  it('is listed as what it was, else as what it declares, else as a job', () => {
     const dir = temp_dir()
-    const folder = job_folder(dir, 'solver')
-    engine(dir).register(folder)
-    write(folder, 'cocoa.toml', 'kind = "pipeline"\nname = "solver"\n')
+    const was_campaign = campaign_folder(dir, 'was-campaign', [])
+    const cocoa = engine(dir)
+    write(was_campaign, 'cocoa.toml', '{ not toml')
+    const declared = campaign_folder(dir, 'declared', [])
+    write(declared, 'cocoa.toml', 'kind = "campaign"\n')
+    const unreadable = job_folder(dir, 'unreadable')
+    write(unreadable, 'cocoa.toml', '{ not toml')
+    cocoa.reconcile()
 
-    const reopened = engine(dir)
-    expect(reopened.jobs().map((job) => job.path)).toEqual([folder])
-    expect(reopened.campaigns()).toEqual([])
-    expect(reopened.job(folder).manifest).toBeNull()
-    expect(reopened.job(folder).manifest_error?.message).toContain('kind')
+    expect(cocoa.campaigns().map((campaign) => campaign.path)).toEqual([declared, was_campaign])
+    expect(cocoa.jobs().map((job) => job.path)).toEqual([unreadable])
+    expect(cocoa.job(unreadable).manifest).toBeNull()
   })
 
-  // A manifest that now declares the other kind moves the folder across,
-  // and the store follows: the manifest decides, the store only remembers.
-  it('moves a folder to the other side when its manifest changes kind', () => {
+  it('moves a folder to the other side when it loads as the other kind', () => {
     const dir = temp_dir()
     const folder = job_folder(dir, 'was-a-job')
     const cocoa = engine(dir)
-    cocoa.register(folder)
 
-    const campaign_manifest = path.join(campaign_folder(dir, 'now-a-campaign', []), 'cocoa.toml')
-    fs.copyFileSync(campaign_manifest, path.join(folder, 'cocoa.toml'))
+    const campaign = campaign_folder(temp_dir(), 'now-a-campaign', [])
+    fs.copyFileSync(path.join(campaign, 'cocoa.toml'), path.join(folder, 'cocoa.toml'))
     cocoa.reconcile()
 
     expect(cocoa.jobs()).toEqual([])
-    expect(cocoa.campaigns().map((campaign) => campaign.path)).toEqual([folder])
     expect(cocoa.campaign(folder).manifest?.name).toBe('now-a-campaign')
-    expect(load_store(path.join(dir, 'store.json'))).toEqual({ jobs: [], campaigns: [folder] })
+  })
+})
+
+describe('a name two folders claim', () => {
+  it('stays with the folder that had it, and heals when the other is renamed', () => {
+    const dir = temp_dir()
+    const first = job_folder(dir, 'solver')
+    const cocoa = engine(dir)
+    // Sorts before `solver`, so path order alone would give it the name.
+    const copy = copy_named(dir, 'copy', 'solver')
+    cocoa.reconcile()
+
+    expect(cocoa.find_job_by_name('solver')?.path).toBe(first)
+    expect(cocoa.job(copy).manifest_error?.message).toContain(`already taken by ${first}`)
+
+    const manifest = path.join(copy, 'cocoa.toml')
+    fs.writeFileSync(manifest, fs.readFileSync(manifest, 'utf8').replace('"solver"', '"copy"'))
+    cocoa.reconcile()
+    expect(cocoa.find_job_by_name('copy')?.path).toBe(copy)
   })
 
-  // The other side of that rule: a manifest already broken when the folder is
-  // picked never registers at all (§11.5).
-  it('refuses a folder whose manifest is already broken', () => {
+  it('goes to the first in path order when the workspace opens', () => {
     const dir = temp_dir()
-    const folder = path.join(dir, 'broken')
-    fs.mkdirSync(folder, { recursive: true })
-    write(folder, 'cocoa.toml', 'kind = "pipeline"\nname = "x"\n')
-
+    const second = job_folder(dir, 'solver')
+    const first = copy_named(dir, 'copy', 'solver')
     const cocoa = engine(dir)
-    expect(throws(() => cocoa.register(folder))).toContain('kind')
+    expect(cocoa.find_job_by_name('solver')?.path).toBe(first)
+    expect(cocoa.job(second).manifest).toBeNull()
+  })
+})
+
+describe('folders that come and go', () => {
+  it('lists a new one, drops one that is gone, and brings its runs back', async () => {
+    const dir = temp_dir()
+    const cocoa = engine(dir)
     expect(cocoa.jobs()).toEqual([])
-  })
 
-  it('refuses a second entity with a name already registered', () => {
-    const dir = temp_dir()
-    const first = job_folder(dir, 'same-name')
-    // A different folder claiming the same name: what a copied experiment
-    // looks like before anyone renames it.
-    const second = job_folder(dir, 'elsewhere')
-    const manifest = path.join(second, 'cocoa.toml')
-    fs.writeFileSync(manifest, fs.readFileSync(manifest, 'utf8').replace('elsewhere', 'same-name'))
-
-    const cocoa = engine(dir)
-    cocoa.register(first)
-    expect(throws(() => cocoa.register(second))).toContain('already registered')
-  })
-
-  it('registers a folder once and unregisters it with its runs', async () => {
-    const dir = temp_dir()
     const job = job_folder(dir, 'come-and-go')
-    const cocoa = engine(dir)
-    cocoa.register(job)
-    cocoa.register(job)
-    expect(cocoa.jobs()).toHaveLength(1)
-
+    cocoa.reconcile()
     await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
-    expect(cocoa.job(job).runs.all()).toHaveLength(1)
 
-    cocoa.unregister(job)
-    expect(cocoa.jobs()).toEqual([])
+    const elsewhere = path.join(temp_dir(), 'moved')
+    fs.renameSync(job, elsewhere)
+    cocoa.reconcile()
     expect(throws(() => cocoa.job(job))).toContain('not found')
-    expect(throws(() => cocoa.unregister(job))).toContain('not found')
+
+    fs.renameSync(elsewhere, job)
+    cocoa.reconcile()
+    expect(cocoa.job(job).runs.all()).toHaveLength(1)
+  })
+
+  it('keeps a folder whose launch script has not answered', async () => {
+    const dir = temp_dir()
+    const job = job_folder(dir, 'launching')
+    write_script(job, 'launch.sh', "sleep 5\necho 'COCOA_RETURN: late'\n")
+    const cocoa = engine(dir)
+    await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+
+    fs.rmSync(path.join(job, 'cocoa.toml'))
+    cocoa.reconcile()
+    expect(cocoa.has(job)).toBe(true)
+
+    cocoa.close()
+  })
+
+  it('keeps everything while the workspace cannot be read', () => {
+    const dir = temp_dir()
+    const root = path.join(dir, 'root')
+    fs.mkdirSync(root)
+    const job = job_folder(root, 'solver')
+    const cocoa = engine(root)
+    fs.renameSync(root, path.join(dir, 'away'))
+    cocoa.reconcile()
+    expect(cocoa.has(job)).toBe(true)
+  })
+})
+
+// Another engine may have the folder once a window has closed (§5.3).
+describe('a closed workspace', () => {
+  it('kills a running report, writes nothing more, and leaves the report due', async () => {
+    const dir = temp_dir()
+    const job = job_folder(dir, 'reporting')
+    write_script(job, 'report.sh', 'touch reporting\nexec sleep 30\n')
+    write(job, 'poll-state', 'COMPLETED')
+    const cocoa = engine(dir)
+    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    await settle(cocoa)
+
+    const pass = cocoa.refresh()
+    while (!fs.existsSync(path.join(job, 'reporting'))) {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    cocoa.close()
+    await pass
+
+    expect(engine(dir).job(job).runs.record(run_id).status).toBe('ANALYZING')
+    expect(await failure(cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human'))).toContain(
+      'has closed'
+    )
   })
 })

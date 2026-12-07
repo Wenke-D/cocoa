@@ -117,7 +117,13 @@ export async function report_run(
   const env = { COCOA_RUN_STATUS: failed ? 'FAILED' : 'COMPLETED' }
   let invocation: Invocation
   try {
-    invocation = await invoke.run(job.path, argv, engine.config.report_timeout, env)
+    invocation = await invoke.run(
+      job.path,
+      argv,
+      engine.config.report_timeout,
+      env,
+      engine.closing.signal
+    )
   } catch (cause) {
     throw EngineError.io(job.path, cause)
   } finally {

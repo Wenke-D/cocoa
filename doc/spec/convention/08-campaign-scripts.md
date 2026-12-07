@@ -14,7 +14,8 @@ COCOA_RETURN: {"job": "solver-gpu", "params": {"size": "256", "backend": "cuda",
 COCOA_RETURN: {"job": "solver-gpu", "params": {"size": "512", "backend": "cuda", "mesh": "512", "profile": "true"}}
 ```
 
-`job` must name a **registered job** — not a campaign, not an unregistered folder.
+`job` must name a **job in the same workspace** (§5.2) — not a campaign, not a
+job in another workspace.
 `params` must supply exactly that job's parameters, render and launch sets
 together: no extras, none missing, each value of its declared shape (§2.2) —
 a JSON string, or a JSON array of strings for a list. cocoa rejects numbers,
@@ -22,7 +23,7 @@ booleans, nulls, nested objects and any value of the wrong shape rather than
 coercing it.
 
 Every instance is validated **before anything is submitted**, and every instance
-is validated — checking stops at no first failure. A plan naming an unregistered
+is validated — checking stops at no first failure. A plan naming an unknown
 job, or supplying the wrong parameter set, fails the whole start with nothing
 dispatched, and the failure names every call at fault. A plan is generated, so
 its mistakes come in batches; reporting them one start at a time would make the

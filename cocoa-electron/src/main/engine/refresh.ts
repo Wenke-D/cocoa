@@ -37,9 +37,17 @@ export async function refresh(engine: Engine): Promise<RefreshReport> {
     launch_errors: [...deploy_errors, ...engine.in_flight.harvest()]
   }
 
+  // A workspace closed during one of the awaits below is another engine's to
+  // act on by now (§5.3), so the pass stops where it is.
+  if (engine.closed) {
+    return report
+  }
   engine.reconcile()
 
   for (const job of engine.jobs()) {
+    if (engine.closed) {
+      return report
+    }
     if (job.manifest === null) {
       continue
     }
@@ -52,6 +60,9 @@ export async function refresh(engine: Engine): Promise<RefreshReport> {
       report.poll_errors.push(as_engine_error(job.path, cause))
     }
     for (const run_view of job.runs.all()) {
+      if (engine.closed) {
+        return report
+      }
       const record = run_view.record
       if (record === null) {
         continue
@@ -92,6 +103,10 @@ export async function refresh(engine: Engine): Promise<RefreshReport> {
     }
   }
 
+  if (engine.closed) {
+    return report
+  }
+
   // A campaign waiting on its members' regenerated reports (§8.3) is due once
   // they have landed, which this tick's job reports may just have done.
   report.report_errors.push(...release_awaiting(engine))
@@ -101,6 +116,9 @@ export async function refresh(engine: Engine): Promise<RefreshReport> {
       continue
     }
     for (const run_view of campaign.runs.all()) {
+      if (engine.closed) {
+        return report
+      }
       const record = run_view.record
       if (record === null) {
         continue

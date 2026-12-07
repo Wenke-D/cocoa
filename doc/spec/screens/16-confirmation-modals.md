@@ -48,7 +48,7 @@ Never immediately label a run `Cancelled` before the cancellation transition com
 ## 16.4 Deleting a Run
 
 Deletion is the one operation that cannot be taken back: cancel stops work,
-remove forgets a folder, delete destroys the record. It removes from disk
+delete destroys the record. It removes from disk
 everything the run left behind — `runs/<id>/` whole, and its `report/<id>.*`
 files — and nothing else (convention §12.1).
 

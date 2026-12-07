@@ -24,6 +24,18 @@ export function help(): AgentResponse {
       'curl --unix-socket ~/.local/share/cocoa/cocoa.sock http://localhost/<path> ' +
       '(COCOA_SOCKET_PATH overrides the location), or the bundled `cocoa-mcp-server` binary, ' +
       'which serves these routes as MCP tools.',
+    which_window:
+      'Each cocoa window is one directory, and experiment names are unique only in it. Every ' +
+      '/jobs, /campaigns and /experiments request is for one window: the one whose directory ' +
+      'holds the X-Cocoa-Directory header’s path (percent-encoded; the MCP server sends its ' +
+      'working directory, or the last cocoa_open’s), else the only one below that path. ' +
+      'Without the header it is the only open window. 409 lists the open directories when ' +
+      'none or several fit.',
+    which_experiments:
+      'A window lists the folders with a cocoa.toml in its directory and up to two levels ' +
+      'below it; nothing is looked for below a folder that has one. A new experiment folder ' +
+      'is listed within one refresh, about 3 seconds. Nothing is registered. cocoa follows ' +
+      'runs only while their window is open, and catches up when it opens again.',
     local_by_design:
       'Every caller is on this machine, so detail responses carry file *locations* — the ' +
       'experiment folder, a run’s directory and record, a report file — rather than file ' +
@@ -32,8 +44,23 @@ export function help(): AgentResponse {
       { method: 'GET', path: '/help', answers: 'this document' },
       {
         method: 'GET',
+        path: '/workspaces',
+        answers: 'the open directories, one per cocoa window: [{directory}]'
+      },
+      {
+        method: 'POST',
+        path: '/workspaces',
+        body: { path: '/absolute/directory' },
+        answers:
+          'opens that directory in a window, as the user’s Open Folder does. 201 with ' +
+          '{directory, already, jobs, campaigns}; 200 and already: true when it is open, or is ' +
+          'inside the open `directory`. 400 with the reason for a path that is not absolute or ' +
+          'not a directory, or a directory that contains an open one.'
+      },
+      {
+        method: 'GET',
         path: '/jobs',
-        answers: 'every Job: name, folder, declared parameters, run tallies'
+        answers: 'every Job in the window: name, folder, declared parameters, run tallies'
       },
       { method: 'GET', path: '/campaigns', answers: 'every Campaign, in the same shape' },
       {
@@ -71,17 +98,6 @@ export function help(): AgentResponse {
           'while that Job is checking or deploying waits for it. The submission id and ' +
           'status advance in /jobs/{name} as the scripts answer; each run’s deploy says ' +
           'what its check found.'
-      },
-      {
-        method: 'POST',
-        path: '/experiments',
-        body: { path: '/absolute/path/to/the/folder' },
-        answers:
-          'registers the experiment folder at that absolute path, as the Explorer’s + does: ' +
-          'its cocoa.toml decides whether it is a Job or a Campaign. 201 with {name, kind, ' +
-          'folder, already, follow}; 200 and already: true when it was registered already. ' +
-          '400 with the reason for a path that is not absolute or not a folder, a manifest ' +
-          'that does not load, or a name another experiment already has.'
       },
       {
         method: 'POST',

@@ -6,8 +6,7 @@ const created: string[] = []
 
 /**
  * A temp directory, canonicalized — on macOS `/var` is a symlink to
- * `/private/var`, and the engine keys everything by the canonical path it
- * gets from `register`.
+ * `/private/var`, and the engine keys everything by canonical path.
  */
 export function temp_dir(): string {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cocoa-test-')))

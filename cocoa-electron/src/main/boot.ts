@@ -1,18 +1,17 @@
 // What this launch is: the facts settled before anything runs, read from the
 // command line, the environment and the platform once, here, and asked for by
-// name from then on. The store and socket overrides are not here — they are
-// read where they are used, because the tests of those modules set them per
-// case.
+// name from then on. The socket override is not here — it is read where it is
+// used, because that module's tests set it per case.
 //
 // Settled at import rather than by a call from `index.ts`: imports evaluate
-// before that file's body, and `runtime.ts` builds the engine during them,
-// so the profile has to be decided by the time anyone imports this.
+// before that file's body, and modules read `boot` during them.
 
 import { app } from 'electron'
 import type { Maybe } from '@shared/maybe'
 import { env_var } from './env'
 import { log_for } from './log'
 import { in_profile, profile_of } from './profile'
+import { directory_args } from './workspace/directory_args'
 
 const log = log_for('boot')
 
@@ -29,8 +28,8 @@ function read_profile(): Maybe<string> {
 
 const profile = read_profile()
 
-// A drive run redirects everything the app keeps per-user — the window state
-// file, the renderer's localStorage — so it never touches the real profile
+// A drive run redirects everything the app keeps per-user — the session, the
+// renderer's localStorage — so it never touches the real profile
 // (`scripts/drive.mjs`); a named profile moves it beside the default one, so
 // the single-instance lock, which follows it, lets the two run at once.
 // Before ready, or the default directory is already open.
@@ -45,10 +44,13 @@ export const boot = Object.freeze({
   /** `--profile <name>`, or empty for the default profile (`profile.ts`). */
   profile,
 
+  /** The directories named on the command line, absolute. */
+  directories: directory_args(process.argv, process.cwd(), process.defaultApp === true),
+
   /**
-   * The per-user directory: the store, the window state, the renderer's
-   * localStorage. Electron's default, `<default>-<profile>` for a named
-   * profile, unless `COCOA_USER_DATA_DIR` moved it.
+   * The per-user directory: the session and the renderer's localStorage.
+   * Electron's default, `<default>-<profile>` for a named profile, unless
+   * `COCOA_USER_DATA_DIR` moved it.
    */
   user_data: app.getPath('userData'),
 

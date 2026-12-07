@@ -69,7 +69,7 @@ export async function plan_campaign(
     }
     const job = engine.find_job_by_name(planned.job)
     if (job === null) {
-      problems.push(`call ${call}: \`${planned.job}\` is not a registered job`)
+      problems.push(`call ${call}: \`${planned.job}\` is not a job in the open folder`)
       continue
     }
     const job_manifest = job.usable_manifest()

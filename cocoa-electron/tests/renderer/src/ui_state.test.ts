@@ -19,7 +19,9 @@ import {
 // The renderer runs in a page; these tests run in node. The stub is the
 // smallest thing `load_ui_state`/`store_ui_state` need a page to be.
 const storage = new Map<string, string>()
+const location = { search: '' }
 vi.stubGlobal('window', {
+  location,
   localStorage: {
     getItem: (key: string): string | null => storage.get(key) ?? null,
     setItem: (key: string, value: string): void => {
@@ -30,6 +32,7 @@ vi.stubGlobal('window', {
 
 beforeEach(() => {
   storage.clear()
+  location.search = ''
 })
 
 describe('sanitize', () => {
@@ -96,5 +99,16 @@ describe('storage', () => {
     }
     store_ui_state(state)
     expect(load_ui_state()).toEqual(state)
+  })
+  it("keeps each directory's arrangement apart, starting from the shared one", () => {
+    const shared: UiState = { ...default_ui_state(), sidebar_width: 300 }
+    store_ui_state(shared)
+    location.search = '?directory=%2Fexp%2Fa'
+    expect(load_ui_state()).toEqual(shared)
+
+    store_ui_state({ ...shared, sidebar_width: 200 })
+    expect(load_ui_state().sidebar_width).toBe(200)
+    location.search = '?directory=%2Fexp%2Fb'
+    expect(load_ui_state().sidebar_width).toBe(300)
   })
 })

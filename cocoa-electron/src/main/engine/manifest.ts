@@ -246,6 +246,16 @@ function require_file_in_folder(folder: string, manifest_path: string, rel: stri
   return canonical
 }
 
+/** The `kind` a manifest declares, even one that does not load; `null` when it cannot be read. */
+export function declared_kind(folder: string): Kind | null {
+  try {
+    const { kind } = parseToml(fs.readFileSync(path.join(folder, 'cocoa.toml'), 'utf8'))
+    return kind === 'job' || kind === 'campaign' ? kind : null
+  } catch {
+    return null
+  }
+}
+
 /** Loads and validates `folder/cocoa.toml` (convention §4). */
 export function load_manifest(folder: string): Manifest {
   const manifest_path = path.join(folder, 'cocoa.toml')

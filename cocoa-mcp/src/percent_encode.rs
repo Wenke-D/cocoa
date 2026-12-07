@@ -1,4 +1,4 @@
-/// Experiment names are folder names, and a folder name may hold a space.
+/// For an experiment's name in a path, and a directory in a header.
 pub(crate) fn percent_encode(name: &str) -> String {
     let mut encoded = String::with_capacity(name.len());
     for byte in name.bytes() {

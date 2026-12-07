@@ -17,7 +17,6 @@ describe('build_world', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'solver-gpu')
     const cocoa = engine(dir)
-    cocoa.register(job)
     await cocoa.start_job(job, { size: '256' }, { gpu: '0' }, 'human')
     await settle(cocoa)
 
@@ -67,7 +66,6 @@ describe('build_world', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'history')
     const cocoa = engine(dir)
-    cocoa.register(job)
     for (const size of ['1', '2', '3']) {
       await cocoa.start_job(job, { size }, { gpu: '0' }, 'human')
     }
@@ -80,7 +78,6 @@ describe('build_world', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'reported')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
@@ -112,7 +109,6 @@ describe('build_world', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'failing')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'FAILED diverged')
@@ -147,7 +143,6 @@ describe('build_world', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'flaky')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
@@ -167,7 +162,6 @@ describe('build_world', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'was-fine')
     const cocoa = engine(dir)
-    cocoa.register(job)
     write(job, 'cocoa.toml', 'kind = "pipeline"\nname = "was-fine"\n')
     cocoa.reconcile()
 
@@ -187,8 +181,6 @@ describe('build_world', () => {
     const job = job_folder(dir, 'member-job')
     const campaign = campaign_folder(dir, 'sweep', ['member-job', 'member-job'])
     const cocoa = engine(dir)
-    cocoa.register(job)
-    cocoa.register(campaign)
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
 
@@ -238,8 +230,6 @@ describe('build_world', () => {
     const job = job_folder(dir, 'member-job')
     const campaign = campaign_folder(dir, 'sweep', ['member-job', 'member-job'])
     const cocoa = engine(dir)
-    cocoa.register(job)
-    cocoa.register(campaign)
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     expect(
@@ -268,8 +258,6 @@ describe('build_world', () => {
     const job = job_folder(dir, 'member-job')
     const campaign = campaign_folder(dir, 'sweep', ['member-job'])
     const cocoa = engine(dir)
-    cocoa.register(job)
-    cocoa.register(campaign)
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
 

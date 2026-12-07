@@ -11,7 +11,6 @@
   import { campaign_run, job_run } from '@shared/world'
   import { describe_values } from '@shared/params'
   import { navigate } from '../navigation'
-  import { request_remove } from '../overlays.svelte'
   import { app } from '../state.svelte'
   import { entity_of } from '../world_queries'
   import { tone_color, tone_of } from '../tone'
@@ -20,7 +19,6 @@
   import StatusPill from '../lib/components/StatusPill.svelte'
   import { Button } from '$lib/components/ui/button'
   import FolderIcon from '@lucide/svelte/icons/folder'
-  import CircleMinusIcon from '@lucide/svelte/icons/circle-minus'
   import PlayIcon from '@lucide/svelte/icons/play'
   import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert'
 
@@ -79,8 +77,7 @@
        what it takes, as a table — name, shape, description — since a
        parameter is read before it is filled in (§13.1). No kind label: the
        tile's sign is the Explorer row's. Launch, the one primary and the
-       action this page is opened for, sits at the head's right; Remove is
-       at the foot. -->
+       action this page is opened for, sits at the head's right. -->
   <header>
     <span class="tile" class:campaign={entity.kind === 'Campaign'} title={entity.kind}>
       <KindIcon kind={entity.kind} size={24} />
@@ -254,28 +251,6 @@
       </table>
     </div>
   {/if}
-
-  <!-- At the foot, away from Launch: the one action here that takes
-       something away is the one least often wanted, and a frequent button's
-       neighbour gets clicked by mistake (§13.1). Red, and in words: an icon
-       alone read as "open the folder". Removal leaves the folder on disk, so
-       the sign is a minus, not a bin. It stays when the manifest is broken —
-       a folder that cannot launch is exactly one someone may want out of the
-       Explorer. -->
-  <div class="removal">
-    <p>
-      Take this {entity.kind === 'Job' ? 'job' : 'campaign'} out of the Explorer. The folder, its runs
-      and its reports stay on disk.
-    </p>
-    <Button
-      variant="destructive"
-      title="Remove from Explorer — the folder stays on disk"
-      aria-label="Remove from Explorer"
-      onclick={() => request_remove(entity_id)}
-    >
-      <CircleMinusIcon />Remove
-    </Button>
-  </div>
 {/if}
 
 <style>
@@ -463,20 +438,5 @@
     margin: 0;
     color: var(--description);
     font-style: italic;
-  }
-
-  .removal {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    margin-top: 32px;
-    padding-top: 16px;
-    border-top: 1px solid var(--border);
-  }
-
-  .removal p {
-    flex: 1;
-    margin: 0;
-    color: var(--description);
   }
 </style>

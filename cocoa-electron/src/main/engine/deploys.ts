@@ -90,6 +90,11 @@ export class Deploys {
     )
   }
 
+  /** Whether this engine is holding a deploy of the folder. */
+  holds_any(path: string): boolean {
+    return [...this.spawning, ...this.deploying].some((deploy) => deploy.path === path)
+  }
+
   /**
    * Collects the deploys that have finished since the last look (§7.6). A
    * deploy that exited 0 launches every run waiting on it, as a start would

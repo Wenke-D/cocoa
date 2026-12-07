@@ -14,7 +14,6 @@ describe('cancel', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'cancel-me')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
@@ -35,7 +34,6 @@ describe('a run waiting on its deploy', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'solver')
     const cocoa = engine(dir)
-    cocoa.register(job)
     write(job, 'check-state', 'STALE')
     write(job, 'deploy-hold', '')
 

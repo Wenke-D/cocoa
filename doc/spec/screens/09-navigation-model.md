@@ -32,11 +32,9 @@ Overlays are separate state, held by the renderer and never persisted:
 // operation has to show the refusal in place rather than dismiss into a toast.
 export type Overlay = { error: string | null; busy: boolean } & (
   | { kind: 'confirmCancel'; target: CancelTarget }
-  | { kind: 'confirmRemove'; entity_id: string }
+  | { kind: 'confirmDelete'; target: DeleteTarget }
 )
 ```
-
-§11.5's refusal-report modal is not in this union; see the gap noted there.
 
 Do not encode modal state inside `Route`. A modal is an action, not a place: it
 does not survive a relaunch and it is not a breadcrumb. (No route does —

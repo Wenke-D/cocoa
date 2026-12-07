@@ -3,19 +3,18 @@ import type { CampaignManifest } from '../manifest'
 import type { CampaignRecord } from '../record'
 import { Runs } from '../runs'
 
-/** A registered campaign folder (§3): its manifest as last read, and its runs. */
+/** A campaign folder (§3): its manifest as last read, and its runs. */
 export class Campaign {
   /** The canonical folder path the campaign is keyed by. */
   readonly path: string
   /** `null` while `cocoa.toml` is unusable; `manifest_error` then says why (§4). */
-  manifest: CampaignManifest | null
+  manifest: CampaignManifest | null = null
   manifest_error: EngineError | null = null
   readonly runs: Runs<CampaignRecord>
 
-  constructor(folder: string, manifest: CampaignManifest | null = null) {
+  constructor(folder: string, closed: () => boolean) {
     this.path = folder
-    this.manifest = manifest
-    this.runs = new Runs(folder)
+    this.runs = new Runs(folder, closed)
   }
 
   /** The manifest, or the error standing in its place. */

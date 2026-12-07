@@ -31,7 +31,7 @@ Errors must be shown near the relevant operation.
 
 ## Missing Entity
 
-If a route references a removed entity:
+If a route references an entity that left the workspace:
 
 - Return to the empty page or the first available entity.
 - Do not panic.

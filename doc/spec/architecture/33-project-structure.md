@@ -22,9 +22,8 @@ cocoa-electron/
 │   │
 │   ├── main/                      # the server: owns everything
 │   │   ├── index.ts               #   the process's lifetime: ready, quit, and nothing else
-│   │   ├── boot.ts                #   what this launch is: its profile, window, platform
-│   │   ├── runtime.ts             #   the engine and the notice gate — the two singletons
-│   │   ├── store_path.ts          #   where store.json lives, and the move that got it there
+│   │   ├── boot.ts                #   what this launch is: its profile, directories, platform
+│   │   ├── profile.ts             #   `--profile <name>` (§6.1)
 │   │   ├── env.ts                 #   env vars: set-but-empty is absent
 │   │   ├── log.ts                 #   how the process prints
 │   │   ├── engine/                #   the domain — no Electron import anywhere
@@ -32,6 +31,7 @@ cocoa-electron/
 │   │   │   ├── config.ts          #     the script timeouts
 │   │   │   ├── refresh.ts         #     the refresh tick (§7.5, §10)
 │   │   │   ├── memory.ts          #     the in-memory truth, written through to folders
+│   │   │   ├── scan.ts            #     the experiment folders of a workspace (convention §5.1)
 │   │   │   ├── runs.ts            #     one folder's runs/, read once
 │   │   │   ├── job/               #     a job: the Job class, and one file per operation
 │   │   │   │   ├── job.ts
@@ -57,11 +57,15 @@ cocoa-electron/
 │   │   │   ├── invoke.ts          #     lexical command split, spawn
 │   │   │   ├── record.ts          #     run.json, byte-compatible
 │   │   │   ├── status.ts          #     the poll protocol (§10.2)
-│   │   │   ├── store.ts           #     store.json, atomic writes
+│   │   │   ├── write_atomic.ts    #     temp file, then rename
 │   │   │   ├── words.ts           #     the protocol's vocabulary
 │   │   │   ├── world.ts           #     folders → World
 │   │   │   ├── delete.ts          #     removing a run, and what that may not touch
 │   │   │   └── errors.ts
+│   │   ├── workspace/             #   the open directories (convention §5)
+│   │   │   ├── workspace.ts       #     one: its engine, publisher and refresh loop
+│   │   │   ├── open_set.ts        #     all: what may open, and which one a request is for
+│   │   │   └── directory_args.ts  #     the directories on the command line
 │   │   ├── bridge/                #   everything the renderer is told or may ask for
 │   │   │   ├── ipc.ts             #     the handlers: call an operation, publish, answer
 │   │   │   ├── operations.ts      #     the asks as plain functions over the engine (§26)
@@ -70,17 +74,20 @@ cocoa-electron/
 │   │   │   ├── refresh.ts         #     the tick
 │   │   │   └── notices.ts         #     announce once, then hold still (§26.4)
 │   │   ├── shell/                 #   the desktop app around the server
-│   │   │   ├── window.ts          #     the window: making it, sending to it, its geometry
-│   │   │   ├── window_state.ts    #     how the window was left (§32)
-│   │   │   ├── window_state_file.ts #   that state's trip through disk
+│   │   │   ├── windows.ts         #     the windows and their workspaces: opening, closing
+│   │   │   ├── window.ts          #     one window: making it, sending to it, its geometry
+│   │   │   ├── window_state.ts    #     how a window was left (§32)
+│   │   │   ├── session.ts         #     session.json: the open directories, each window's state
 │   │   │   └── menu.ts            #     the platform's minimum: Edit roles + Quit
 │   │   └── agent/                 #   the unix socket (§43)
 │   │       ├── serve.ts           #     the socket's lifecycle
 │   │       ├── app.ts             #     the Express route table
+│   │       ├── host.ts            #     the open workspaces, as the routes see them
+│   │       ├── workspaces.ts      #     listing and opening directories
 │   │       ├── reads.ts           #     the GET answers
 │   │       ├── start.ts           #     the POST answer
 │   │       ├── help.ts            #     the self-description
-│   │       └── answer.ts          #     AgentDeps, AgentResponse
+│   │       └── answer.ts          #     AgentHost, AgentDeps, AgentResponse
 │   │
 │   ├── preload/index.ts           # the typed bridge — the page's whole vocabulary
 │   │
@@ -97,7 +104,7 @@ cocoa-electron/
 │           ├── recover.ts         #   repairing an address the world lost
 │           ├── overlays.svelte.ts #   the modals and what confirming one asks
 │           ├── notice.ts          #   the one transient message
-│           ├── commands.ts        #   asks with no modal: add folder, re-run report, refresh
+│           ├── commands.ts        #   asks with no modal: open folder, re-run report, refresh
 │           ├── prefill.svelte.ts  #   a past run's parameters, used again (§22.6)
 │           ├── ui_state.ts        #   UiState, sanitize (§32)
 │           ├── journal.ts         #   what happened, in a sentence, from each event (§11.1)
@@ -109,7 +116,7 @@ cocoa-electron/
 │           │   ├── utils.ts       #   `cn()` and the prop types the components import
 │           │   └── components/    #   ActivityBar; Sidebar hosting Explorer, ActiveRuns,
 │           │       │              #   Events under a ViewTitle; StatusBar, StatusPill,
-│           │       │              #   Breadcrumbs, ModalFrame, CancelModal, RemoveModal,
+│           │       │              #   Breadcrumbs, ModalFrame, CancelModal, DeleteModal,
 │           │       │              #   RunFacts
 │           │       └── ui/        #   shadcn-svelte: Button, Dialog, ContextMenu,
 │           │                      #   Input, Label, Spinner, Select, Checkbox,

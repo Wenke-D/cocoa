@@ -3,6 +3,9 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::directory::directory;
+use crate::percent_encode::percent_encode;
+
 /// Where the socket lives — the same resolution cocoa's own server uses for
 /// the default profile (§43.2); a named profile's is reached through
 /// `COCOA_SOCKET_PATH`. Copied rather than imported: this crate must build
@@ -33,7 +36,7 @@ pub(crate) fn http(
         if error.is_couldnt_connect() {
             format!(
                 "cocoa is not answering on {} ({error}); the interface exists only while \
-                 the cocoa window is running. cocoa_launch opens it.",
+                 the cocoa window is running. cocoa_open opens it.",
                 socket.display()
             )
         } else {
@@ -56,14 +59,20 @@ fn perform(
     // Outlives the server's own 30-second engine wait (§43.3), so a slow
     // answer is still an answer and only a hang times out.
     easy.timeout(Duration::from_secs(60))?;
+    let mut headers = curl::easy::List::new();
+    if let Some(directory) = directory() {
+        headers.append(&format!(
+            "X-Cocoa-Directory: {}",
+            percent_encode(&directory)
+        ))?;
+    }
     if let Some(body) = &body {
         debug_assert_eq!(method, "POST");
         easy.post(true)?;
         easy.post_fields_copy(body.as_bytes())?;
-        let mut headers = curl::easy::List::new();
         headers.append("Content-Type: application/json")?;
-        easy.http_headers(headers)?;
     }
+    easy.http_headers(headers)?;
 
     let mut reply = Vec::new();
     {

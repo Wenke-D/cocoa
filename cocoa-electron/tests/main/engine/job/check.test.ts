@@ -22,7 +22,6 @@ describe('a start checks its job first', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'solver')
     const cocoa = engine(dir)
-    cocoa.register(job)
 
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     expect(await settle(cocoa)).toEqual([])
@@ -38,7 +37,6 @@ describe('a start checks its job first', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'solver')
     const cocoa = engine(dir)
-    cocoa.register(job)
     write(job, 'check-state', 'STALE solver.cfg changed')
     write(job, 'deploy-hold', '')
 
@@ -69,7 +67,6 @@ describe('a start checks its job first', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'solver')
     const cocoa = engine(dir)
-    cocoa.register(job)
     write(job, 'check-state', 'CONFLICT The solver binary is in use by run 3.')
 
     const message = await failure(cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human'))
@@ -85,7 +82,6 @@ describe('a start checks its job first', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'solver')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const start = (): Promise<number> => cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
 
     write_script(job, 'check.sh', 'echo "cluster down" >&2\nexit 3\n')
@@ -113,7 +109,6 @@ describe('a start checks its job first', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'solver')
     const cocoa = engine(dir)
-    cocoa.register(job)
     write_script(job, 'check.sh', 'echo ran >> check-ran\necho "COCOA_RETURN: CURRENT"\n')
 
     await failure(cocoa.start_job(job, { size: ' ' }, { gpu: '0' }, 'human'))

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
-use crate::launch::launch;
+use crate::open_directory::open_directory;
 use crate::percent_encode::percent_encode;
 use crate::socket_client::http;
 
@@ -12,7 +12,7 @@ pub(crate) fn tools() -> Value {
     let no_arguments = json!({ "type": "object", "properties": {} });
     let by_name = json!({
         "type": "object",
-        "properties": { "name": { "type": "string", "description": "The experiment's name (unique across the Explorer)." } },
+        "properties": { "name": { "type": "string", "description": "The experiment's name (unique in its window)." } },
         "required": ["name"],
     });
     json!([
@@ -22,18 +22,23 @@ pub(crate) fn tools() -> Value {
             "inputSchema": no_arguments,
         },
         {
-            "name": "cocoa_launch",
-            "description": "Open cocoa when it is not running — when another cocoa tool answered that cocoa is not answering. Starts the user's installed cocoa, its window on their screen, as they would open it themselves, and waits until it answers (up to 30 s); the window stays open after you are done. Changes nothing if cocoa is already running. Never use it to restart or replace a cocoa the user has open.",
-            "inputSchema": no_arguments,
+            "name": "cocoa_open",
+            "description": "Open a folder in cocoa, in a window on the user's screen. The window lists every experiment in the folder and up to two levels below it. The other tools then answer for that folder. Call it when a tool answers that cocoa is not answering, or that no window is open on your directory. Starts the user's installed cocoa if it is not running, and waits until it answers (up to 30 s). Returns the folder of the window and the names of its jobs and campaigns. `already: true` means that the folder was open, or is inside the open folder that the answer names. Refused, with the reason, for a path that is not an absolute path to a folder, or a folder that contains one that is open. Open the folder that holds the project's experiments, not each experiment. A new experiment in an open folder needs no call: it is listed within a few seconds. The window stays open after you are done.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "path": { "type": "string", "description": "The folder's absolute path. Default: the folder that cocoa_open last opened, else your working directory." },
+                },
+            },
         },
         {
             "name": "cocoa_list_jobs",
-            "description": "Every Job: name, folder, declared parameters, run tallies.",
+            "description": "Every Job in the window: name, folder, declared parameters, run tallies.",
             "inputSchema": no_arguments,
         },
         {
             "name": "cocoa_list_campaigns",
-            "description": "Every Campaign (a fan-out launcher over existing Jobs), same shape.",
+            "description": "Every Campaign in the window (a fan-out launcher over existing Jobs), same shape.",
             "inputSchema": no_arguments,
         },
         {
@@ -68,17 +73,6 @@ pub(crate) fn tools() -> Value {
             },
         },
         {
-            "name": "cocoa_register",
-            "description": "Register an experiment folder, as the Explorer's + does: its cocoa.toml decides whether it is a Job or a Campaign. Returns its name, kind and the tool to follow it with; a folder already registered is a no-op that says so. Refused, with the reason, for a path that is not absolute or not a folder, a manifest that does not load, or a name already taken.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "path": { "type": "string", "description": "The folder's absolute path, the one holding its cocoa.toml." },
-                },
-                "required": ["path"],
-            },
-        },
-        {
             "name": "cocoa_cancel",
             "description": "Cancel a Job or Campaign run through the Job's own cancel script, as the window's Cancel does but with no confirmation — cancel only a run the user asked you to stop, or one you started yourself. A Campaign run cancels each of its still-active member runs; finished members keep their results. A member run cancelled under its own Job leaves its Campaign run and siblings running. Accepted means the run reads Cancelling: follow it with cocoa_job or cocoa_campaign until a poll confirms Cancelled. Refused, with the reason, for a run that has ended, is still deploying or launching, is already Cancelling, or whose cancel script failed (the run keeps its status).",
             "inputSchema": {
@@ -108,17 +102,10 @@ pub(crate) fn tools() -> Value {
 
 pub(crate) fn call_tool(name: &str, arguments: &Value) -> Result<Value, (i64, String)> {
     let outcome = match name {
-        // Not a request over the socket: the socket is what is missing.
-        "cocoa_launch" => {
-            let (text, is_error) = match launch() {
-                Ok(text) => (text, false),
-                Err(text) => (text, true),
-            };
-            return Ok(json!({
-                "content": [{ "type": "text", "text": text }],
-                "isError": is_error,
-            }));
-        }
+        // A cocoa that cannot be started is the agent's to report, so it is a
+        // tool result too.
+        "cocoa_open" => open_directory(arguments.get("path").and_then(Value::as_str))
+            .or_else(|error| Ok((503, error))),
         "cocoa_help" => http("GET", "/help", None),
         "cocoa_list_jobs" => http("GET", "/jobs", None),
         "cocoa_list_campaigns" => http("GET", "/campaigns", None),
@@ -142,17 +129,6 @@ pub(crate) fn call_tool(name: &str, arguments: &Value) -> Result<Value, (i64, St
                 "POST",
                 &format!("/experiments/{}/runs", percent_encode(experiment)),
                 Some(json!({ "parameters": parameters }).to_string()),
-            )
-        }
-        "cocoa_register" => {
-            let path = arguments
-                .get("path")
-                .and_then(Value::as_str)
-                .ok_or((-32602, "cocoa_register needs `path`".to_owned()))?;
-            http(
-                "POST",
-                "/experiments",
-                Some(json!({ "path": path }).to_string()),
             )
         }
         "cocoa_cancel" => {

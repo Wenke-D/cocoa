@@ -42,6 +42,11 @@ export class InFlight {
     return this.launching.some((launch) => launch.path === path && launch.run_id === run_id)
   }
 
+  /** Whether any run of the folder has its launch script in this engine's hands. */
+  holds_any(path: string): boolean {
+    return this.launching.some((launch) => launch.path === path)
+  }
+
   /** Collects launch scripts that have finished since the last look (§7.1). */
   harvest(): EngineError[] {
     const errors: EngineError[] = []

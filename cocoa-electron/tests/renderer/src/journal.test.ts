@@ -172,7 +172,7 @@ describe('sentences_of', () => {
     ])
     const listed = world_with()
     expect(told(listed, { kind: 'entity-removed', id: 'solver' })).toEqual([
-      'solver · - · removed from the Explorer · neutral'
+      'solver · - · no longer in this folder · neutral'
     ])
     const broken = entity('solver', { manifest: { Invalid: { message: 'unknown field `x`' } } })
     expect(told(listed, { kind: 'entity-upserted', entity: broken })).toEqual([

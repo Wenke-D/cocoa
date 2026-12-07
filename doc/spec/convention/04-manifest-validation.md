@@ -1,9 +1,9 @@
 # 4. Manifest validation
 
-A manifest either loads or it does not. A folder whose manifest is broken stays
-registered and is **shown with its error** — never hidden, never silently
-dropped. Until it loads, cocoa knows its path, the side it registered on (§5)
-and the error: not its name, not its parameters.
+A manifest either loads or it does not. A folder whose manifest is broken is
+**shown with its error** — never hidden, never silently dropped. Until it
+loads, cocoa knows its path, a kind (§5.2) and the error: not its name, not its
+parameters.
 
 Rejected at load time:
 
@@ -25,7 +25,6 @@ Rejected at load time:
 - a template that pulls in another file with `{% include %}`, `{% extends %}`
   or `{% import %}` (§6.1).
 
-Manifests are re-read on every listing: the store holds the folder path and
-its kind, never a parsed copy. Editing `cocoa.toml` therefore takes effect without
-re-registering, and fixing a broken manifest heals the entity in place, history
-intact. Listing happens on the refresh tick, not on every frame.
+cocoa re-reads every manifest on the refresh tick, with the scan (§5.1). An
+edit to `cocoa.toml` takes effect then, and fixing a broken manifest heals the
+entity in place, history intact.

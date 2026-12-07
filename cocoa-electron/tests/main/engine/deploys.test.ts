@@ -13,7 +13,6 @@ describe('a deploy that fails', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'solver')
     const cocoa = engine(dir)
-    cocoa.register(job)
     write(job, 'check-state', 'STALE')
     write(job, 'deploy-state', 'fail')
 
@@ -35,7 +34,6 @@ describe('a deploy cocoa did not see through', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'solver')
     const cocoa = engine(dir)
-    cocoa.register(job)
     write(job, 'check-state', 'STALE')
     write(job, 'deploy-hold', '')
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
@@ -52,7 +50,7 @@ describe('a deploy cocoa did not see through', () => {
 
     // And the session that is still holding the deploy, closing, says so on
     // the record itself — and lets the gate go.
-    cocoa.abandon_launches()
+    cocoa.close()
     expect(cocoa.job(job).runs.record(run_id).status).toBe('ERROR')
     expect(cocoa.job(job).runs.record(run_id).error).toBe(
       'cocoa closed before the deploy finished; the run was never launched'

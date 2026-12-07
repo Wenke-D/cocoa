@@ -147,7 +147,7 @@ to the new run in the campaign's context (§19) rather than to the job's.
 Leaving the page drops the replacement with the rest of the draft.
 
 > There used to be a **Fill from last run** action here, and a `last_args` map
-> in the store behind it: an explicit button, never a default, that filled the
+> in cocoa's own file behind it: an explicit button, never a default, that filled the
 > fields and stopped there. Both are gone as of 2026-08-20. It was the one
 > thing cocoa remembered about what a person had typed. The row menu is what
 > replaced it: the values come from a run's record, not from a memory of the
@@ -185,9 +185,9 @@ Example inline error:
 ```text
 Cannot start this Campaign. 3 of its 12 calls cannot be dispatched:
 
-  call 2: `solver-xl` is not a registered job
+  call 2: `solver-xl` is not a job in the open folder
   call 5: job `solver-gpu` — missing `gpu`, extra `device`
-  call 9: `solver-xl` is not a registered job
+  call 9: `solver-xl` is not a job in the open folder
 
 No runs were dispatched.
 ```

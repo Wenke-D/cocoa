@@ -9,6 +9,7 @@ The renderer's whole mutable state is one rune:
 // src/renderer/src/state.svelte.ts
 export const app = $state({
   connected: false,
+  directory: null as string | null, // the workspace; null until one is open
   world: emptyWorld() as World,     // a mirror; only events write it
   route: { page: 'empty' } as Route,
   overlay: null as Overlay | null,  // never persisted (§9)

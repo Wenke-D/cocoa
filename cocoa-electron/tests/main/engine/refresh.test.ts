@@ -18,7 +18,6 @@ describe('refresh', () => {
     // engine opens the same store while the first still holds the script.
     write_script(job, 'launch.sh', "sleep 5\necho 'COCOA_RETURN: late'\n")
     const crashed = engine(dir)
-    crashed.register(job)
     const run_id = await crashed.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
 
     const reopened = engine(dir)
@@ -27,6 +26,6 @@ describe('refresh', () => {
     expect(record.status).toBe('ERROR')
     expect(record.error).toContain('closed')
 
-    crashed.abandon_launches()
+    crashed.close()
   })
 })

@@ -9,7 +9,6 @@ export type EngineErrorKind =
   | 'invocation'
   | 'validation'
   | 'not-found'
-  | 'already-registered'
   | 'name-collision'
   | 'invalid-plan'
 
@@ -60,12 +59,11 @@ export class EngineError extends Error {
     return new EngineError('not-found', `not found: ${what}`)
   }
 
-  static already_registered(path: string): EngineError {
-    return new EngineError('already-registered', `already registered: ${path}`)
-  }
-
-  static name_collision(name: string): EngineError {
-    return new EngineError('name-collision', `an entity named \`${name}\` is already registered`)
+  static name_collision(name: string, holder: string): EngineError {
+    return new EngineError(
+      'name-collision',
+      `the name \`${name}\` is already taken by ${holder}; give this experiment another name`
+    )
   }
 
   static invalid_plan(calls: number, problems: string[]): EngineError {

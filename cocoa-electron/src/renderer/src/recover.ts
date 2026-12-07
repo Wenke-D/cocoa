@@ -17,15 +17,13 @@ export function recover(): void {
   // confirm; it closes rather than asking about a ghost.
   // An overlay with an operation in flight is left alone: it is about to
   // answer for itself, and closing it here would throw that answer away —
-  // including the confirmation for a removal that has just succeeded.
+  // including the confirmation for a delete that has just succeeded.
   const overlay = app.overlay
   if (overlay !== null && overlay.kind !== 'refused' && !overlay.busy) {
     const gone =
-      overlay.kind === 'confirm_remove'
-        ? entity_gone(overlay.entity_id)
-        : overlay.target.kind === 'job_run'
-          ? job_run(world, overlay.target.job_id, overlay.target.run_id) === undefined
-          : campaign_run(world, overlay.target.campaign_id, overlay.target.run_id) === undefined
+      overlay.target.kind === 'job_run'
+        ? job_run(world, overlay.target.job_id, overlay.target.run_id) === undefined
+        : campaign_run(world, overlay.target.campaign_id, overlay.target.run_id) === undefined
     if (gone) {
       app.overlay = null
     }
@@ -38,7 +36,7 @@ export function recover(): void {
     case 'start':
       if (entity_gone(route.entity_id)) {
         app.route = { page: 'empty' }
-        notify('That experiment is no longer in the Explorer.')
+        notify('That experiment is no longer in this folder.')
       }
       return
     case 'job_run':

@@ -22,8 +22,8 @@ template it declares, and — once cocoa has been used on it — its own records
 A folder carries its full history and results with it: copy the folder and the
 runs come along. cocoa touches nothing else inside it (§12).
 
-Registration is by path. A folder does not need to be registered for its
-records to make sense — `runs/` is readable on its own.
+cocoa finds the folder when it scans an open workspace (§5). The records make
+sense without cocoa: `runs/` is readable on its own.
 
 **cocoa does not guess an interpreter.** Either a script is executable and
 carries a shebang (`./poll.py`), or the manifest names the interpreter itself

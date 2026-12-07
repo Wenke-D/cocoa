@@ -12,7 +12,7 @@ describe('campaigns', () => {
   // starting again, and meeting the next (§8.1).
   it('names every bad plan call at once', async () => {
     const dir = temp_dir()
-    const good = job_folder(dir, 'good-job')
+    job_folder(dir, 'good-job')
     const campaign = campaign_folder(dir, 'sweep', ['good-job'])
     plan_lines(campaign, [
       '{"job": "ghost", "params": {}}',
@@ -21,8 +21,6 @@ describe('campaigns', () => {
       '{"job": "good-job", "params": {"size": "1"}}'
     ])
     const cocoa = engine(dir)
-    cocoa.register(good)
-    cocoa.register(campaign)
 
     const message = await failure(cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human'))
 

@@ -23,7 +23,7 @@ The workbench must include:
 - Campaign dispatch table.
 - Breadcrumb navigation.
 - Real manifests, templates, and process execution ([convention](../convention/README.md)).
-- The demonstration library in `examples/` registering and running unchanged.
+- The demonstration library in `examples/` opening and running unchanged.
 - Query failure shown without overwriting the last known status.
 - Automatic and manual report retrieval.
 - Active Runs sidebar view.

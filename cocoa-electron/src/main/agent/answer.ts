@@ -2,7 +2,6 @@
 // of the process, the one shape every reply takes, and how a write waits.
 
 import type {
-  AddFolderResult,
   CancelResult,
   CancelTarget,
   LockReportResult,
@@ -11,9 +10,23 @@ import type {
   RerunReportTarget,
   StartResult
 } from '@shared/protocol'
+import type { Maybe } from '@shared/maybe'
 import type { World } from '@shared/world'
 
 /** What the socket needs from the rest of the process, and nothing more. */
+export interface AgentHost {
+  /** The open directories. */
+  directories(): string[]
+  /** The workspace a request made from `directory` is for (§43.4), or why there is none. */
+  locate(directory: Maybe<string>): { ok: true; deps: AgentDeps } | { ok: false; message: string }
+  /** Opens a directory, as the window's Open Folder does with a picked one. */
+  open(
+    directory: string
+  ):
+    { ok: true; directory: string; already: boolean; world: World } | { ok: false; message: string }
+}
+
+/** What a request needs of the workspace it is for. */
 export interface AgentDeps {
   /** The world the window is rendering from, as it last saw it. */
   current_world: () => World
@@ -23,8 +36,6 @@ export interface AgentDeps {
   rerun_report(target: RerunReportTarget): RerunReportResult
   /** Locks or unlocks a job run's or a campaign run's report, as its button does. */
   lock_report(target: LockReportTarget): LockReportResult
-  /** Registers a folder, as the Explorer's `+` does with a picked one. */
-  register(folder: string): AddFolderResult
   /** Cancels a job or campaign run, as the cancel modal's confirm does. */
   cancel(target: CancelTarget): Promise<CancelResult>
 }

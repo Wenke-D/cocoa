@@ -11,13 +11,13 @@ pub(crate) fn help_ai() -> String {
     format!(
         "\
 cocoa runs experiment folders: jobs (one start = one submission) and campaigns \
-(a plan fans out over registered jobs). How an agent works with it — the rules, \
+(a plan fans out over jobs). How an agent works with it — the rules, \
 how to write an experiment's scripts, what a report should say — starts at:
 
   {MANUAL}
   (raw: {MANUAL_RAW})
 
-Live state — registered experiments, their parameters, runs, reports — comes \
+Live state — experiments, their parameters, runs, reports — comes \
 from this server's MCP tools (start with cocoa_help), not from the document.
 "
     )

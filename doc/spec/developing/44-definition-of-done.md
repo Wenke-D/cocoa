@@ -6,7 +6,7 @@ A change is done when all of the following hold.
 
 - It launches as a macOS desktop application.
 - It builds as a Linux desktop application.
-- The Explorer registers the demonstration library in `examples/` and runs it.
+- Opening `examples/` lists the demonstration library, and its experiments run.
 - Selecting an entity shows its status and history.
 - Start is a page under the experiment, not a modal over it (§15).
 - Starting spawns the real launch script and the run is visible immediately (§3).

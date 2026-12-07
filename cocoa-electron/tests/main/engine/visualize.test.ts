@@ -39,7 +39,7 @@ async function completed_run(cocoa: Engine, job: string): Promise<number> {
 }
 
 async function visualized(folder: string): Promise<string> {
-  await vi.waitFor(() => expect(exists(folder, 'visualized')).toBe(true))
+  await vi.waitFor(() => expect(exists(folder, 'visualized')).toBe(true), { timeout: 10_000 })
   return read_text(folder, 'visualized').trim()
 }
 
@@ -49,7 +49,6 @@ describe('visualize', () => {
     const job = job_folder(dir, 'viewed')
     with_visualize(job)
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await completed_run(cocoa, job)
 
     expect(build_world(cocoa, null).job_runs[job][String(run_id)].visualizable).toBe(false)
@@ -68,7 +67,6 @@ describe('visualize', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'unviewed')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await completed_run(cocoa, job)
     await cocoa.report_run(job, run_id, 'auto')
 
@@ -79,7 +77,7 @@ describe('visualize', () => {
 
     const viewed = job_folder(dir, 'viewed')
     with_visualize(viewed)
-    cocoa.register(viewed)
+    cocoa.reconcile()
     const running = await cocoa.start_job(viewed, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     await expect(cocoa.visualize(viewed, running, () => {})).rejects.toThrow(
@@ -94,7 +92,6 @@ describe('visualize', () => {
     with_visualize(job)
     write(job, 'visualize-exit', '3')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await completed_run(cocoa, job)
     await cocoa.report_run(job, run_id, 'auto')
 
@@ -110,7 +107,6 @@ describe('visualize', () => {
     with_visualize(job)
     fs.rmSync(path.join(job, 'visualize.sh'))
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await completed_run(cocoa, job)
     await cocoa.report_run(job, run_id, 'auto')
 
@@ -123,8 +119,6 @@ describe('visualize', () => {
     const campaign = campaign_folder(dir, 'nightly', ['member'])
     with_visualize(campaign)
     const cocoa = engine(dir)
-    cocoa.register(job)
-    cocoa.register(campaign)
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')

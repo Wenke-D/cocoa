@@ -9,6 +9,8 @@
 import type { CampaignRun, Entity, JobRun, ReportFormat, World } from './world'
 
 export interface BootstrapPayload {
+  /** The window's directory as shown, or `null` when it has none yet (convention §5). */
+  directory: string | null
   world: World
 }
 
@@ -125,14 +127,10 @@ export interface VisualizeTarget {
 /** Started, or refused; a viewer that fails later is a notice of its own. */
 export type VisualizeResult = { ok: true } | { ok: false; message: string }
 
-export type AddFolderResult =
-  /** `already` distinguishes "registered it" from "it was already there" —
-   * a folder already in the Explorer is a no-op, never a duplicate (§11.5). */
-  | { ok: true; entity_id: string; already: boolean }
+export type OpenFolderResult =
+  | { ok: true }
   /** `cancelled` is not a failure: cancelling the picker does nothing at all. */
   | { ok: false; cancelled: boolean; message: string }
-
-export type RemoveFolderResult = { ok: true } | { ok: false; message: string }
 
 export type ReportResult =
   { ok: true; format: ReportFormat; text: string } | { ok: false; message: string }

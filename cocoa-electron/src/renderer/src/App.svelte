@@ -10,7 +10,6 @@
   import DeleteModal from './lib/components/DeleteModal.svelte'
   import RefusedModal from './lib/components/RefusedModal.svelte'
   import RegenerateModal from './lib/components/RegenerateModal.svelte'
-  import RemoveModal from './lib/components/RemoveModal.svelte'
   import Sidebar from './lib/components/Sidebar.svelte'
   import StatusBar from './lib/components/StatusBar.svelte'
   import Empty from './pages/Empty.svelte'
@@ -132,8 +131,6 @@
     <CancelModal overlay={app.overlay} />
   {:else if app.overlay?.kind === 'confirm_delete'}
     <DeleteModal overlay={app.overlay} />
-  {:else if app.overlay?.kind === 'confirm_remove'}
-    <RemoveModal overlay={app.overlay} />
   {:else if app.overlay?.kind === 'confirm_regenerate'}
     <RegenerateModal overlay={app.overlay} />
   {:else if app.overlay?.kind === 'refused'}

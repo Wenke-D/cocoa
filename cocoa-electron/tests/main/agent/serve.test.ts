@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { empty, some } from '@shared/maybe'
 import type { AgentServer } from '../../../src/main/agent/serve'
 import { serve, socket_path } from '../../../src/main/agent/serve'
-import { deps, request, world } from '../../support/agent'
+import { deps, host, request, world } from '../../support/agent'
 
 describe('paths', () => {
   it('puts the socket where cocoa_mcp_server looks for it', () => {
@@ -62,7 +62,7 @@ describe('the socket', () => {
 
   it('answers HTTP over a unix socket', async () => {
     const file = socket_file()
-    open.push(await serve(file, deps()))
+    open.push(await serve(file, host(deps())))
 
     const answer = await request(file, 'GET', '/jobs')
     expect(answer.status).toBe(200)
@@ -75,17 +75,19 @@ describe('the socket', () => {
     const file = socket_file()
     let started = false
     open.push(
-      await serve(file, {
-        current_world: world,
-        start: async () => {
-          started = true
-          return { ok: true, run_id: '9' }
-        },
-        rerun_report: () => ({ ok: true }),
-        lock_report: () => ({ ok: true }),
-        register: () => ({ ok: false, cancelled: false, message: 'unused' }),
-        cancel: async () => ({ ok: false, message: 'unused' })
-      })
+      await serve(
+        file,
+        host({
+          current_world: world,
+          start: async () => {
+            started = true
+            return { ok: true, run_id: '9' }
+          },
+          rerun_report: () => ({ ok: true }),
+          lock_report: () => ({ ok: true }),
+          cancel: async () => ({ ok: false, message: 'unused' })
+        })
+      )
     )
 
     const answer = await request(
@@ -101,7 +103,7 @@ describe('the socket', () => {
 
   it('refuses a body far too large to be a start', async () => {
     const file = socket_file()
-    open.push(await serve(file, deps()))
+    open.push(await serve(file, host(deps())))
 
     const answer = await request(
       file,
@@ -117,21 +119,23 @@ describe('the socket', () => {
   // build (`socket_path`). So the last bind wins, even over a listener.
   it('takes the path over from whatever held it', async () => {
     const file = socket_file()
-    open.push(await serve(file, deps()))
+    open.push(await serve(file, host(deps())))
 
     let second_answered = false
     open.push(
-      await serve(file, {
-        current_world: () => {
-          second_answered = true
-          return world()
-        },
-        start: async () => ({ ok: true, run_id: '7' }),
-        rerun_report: () => ({ ok: true }),
-        lock_report: () => ({ ok: true }),
-        register: () => ({ ok: false, cancelled: false, message: 'unused' }),
-        cancel: async () => ({ ok: false, message: 'unused' })
-      })
+      await serve(
+        file,
+        host({
+          current_world: () => {
+            second_answered = true
+            return world()
+          },
+          start: async () => ({ ok: true, run_id: '7' }),
+          rerun_report: () => ({ ok: true }),
+          lock_report: () => ({ ok: true }),
+          cancel: async () => ({ ok: false, message: 'unused' })
+        })
+      )
     )
 
     expect((await request(file, 'GET', '/jobs')).status).toBe(200)
@@ -143,13 +147,13 @@ describe('the socket', () => {
   it('replaces a socket file nothing is listening on', async () => {
     const file = socket_file()
     fs.writeFileSync(file, '')
-    open.push(await serve(file, deps()))
+    open.push(await serve(file, host(deps())))
     expect((await request(file, 'GET', '/help')).status).toBe(200)
   })
 
   it('removes the socket file when it stops', async () => {
     const file = socket_file()
-    const server = await serve(file, deps())
+    const server = await serve(file, host(deps()))
     expect(fs.existsSync(file)).toBe(true)
     await server.close()
     expect(fs.existsSync(file)).toBe(false)

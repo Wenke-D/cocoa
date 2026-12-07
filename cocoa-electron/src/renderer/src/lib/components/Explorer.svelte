@@ -1,20 +1,18 @@
 <!--
-  The Explorer (§8.3, §11.2): the campaigns and jobs the user has added, as two
+  The Explorer (§8.3, §11.2): the workspace's campaigns and jobs, as two
   panes one above the other, each with its own scroll, the divider between
   them draggable. Campaigns first — a campaign is what the jobs are for.
 -->
 <script lang="ts">
-  import { add_folder } from '../../commands'
+  import { open_folder } from '../../commands'
   import { navigate } from '../../navigation'
-  import { request_remove } from '../../overlays.svelte'
   import { app } from '../../state.svelte'
   import { has_active_run, selected_entity_id } from '../../world_queries'
   import { EXPLORER_MAX_SPLIT, EXPLORER_MIN_SPLIT } from '../../ui_state'
   import type { Entity } from '@shared/world'
-  import * as ContextMenu from '$lib/components/ui/context-menu'
   import KindIcon from './KindIcon.svelte'
   import ViewTitle from './ViewTitle.svelte'
-  import PlusIcon from '@lucide/svelte/icons/plus'
+  import FolderOpenIcon from '@lucide/svelte/icons/folder-open'
 
   const jobs = $derived(app.world.entities.filter((entity) => entity.kind === 'Job'))
   const campaigns = $derived(app.world.entities.filter((entity) => entity.kind === 'Campaign'))
@@ -54,41 +52,18 @@
   }
 </script>
 
-<!--
-  Each row is its own context menu's trigger (the `child` snippet makes the
-  row button the trigger rather than wrapping it). Rendered rather than
-  native, for the same reason VS Code renders its own: it follows the app's
-  theme, and it is reachable by the things that verify this app. A row that
-  leaves the world takes its menu with it.
--->
 {#snippet rows(entities: Entity[])}
   {#each entities as entity (entity.id)}
-    <ContextMenu.Root>
-      <ContextMenu.Trigger>
-        {#snippet child({ props })}
-          <button
-            {...props}
-            class="row"
-            class:selected={entity.id === selected}
-            onclick={() => open(entity)}
-          >
-            <KindIcon kind={entity.kind} size={15} />
-            <span class="name">{entity.name}</span>
-            {#if has_active_run(entity)}
-              <span class="active-dot" title="has an active run"></span>
-            {/if}
-            {#if entity.manifest !== 'Valid'}
-              <span class="warn" title="manifest problem">!</span>
-            {/if}
-          </button>
-        {/snippet}
-      </ContextMenu.Trigger>
-      <ContextMenu.Content>
-        <ContextMenu.Item variant="destructive" onSelect={() => request_remove(entity.id)}>
-          Remove from Explorer
-        </ContextMenu.Item>
-      </ContextMenu.Content>
-    </ContextMenu.Root>
+    <button class="row" class:selected={entity.id === selected} onclick={() => open(entity)}>
+      <KindIcon kind={entity.kind} size={15} />
+      <span class="name">{entity.name}</span>
+      {#if has_active_run(entity)}
+        <span class="active-dot" title="has an active run"></span>
+      {/if}
+      {#if entity.manifest !== 'Valid'}
+        <span class="warn" title="manifest problem">!</span>
+      {/if}
+    </button>
   {:else}
     <div class="empty">none</div>
   {/each}
@@ -96,8 +71,8 @@
 
 <ViewTitle title="EXPLORER">
   {#snippet actions()}
-    <button class="add" title="Add folder" aria-label="Add folder" onclick={add_folder}>
-      <PlusIcon size={16} strokeWidth={1.75} />
+    <button class="open" title="Open folder" aria-label="Open folder" onclick={open_folder}>
+      <FolderOpenIcon size={15} strokeWidth={1.75} />
     </button>
   {/snippet}
 </ViewTitle>
@@ -121,7 +96,7 @@
 </div>
 
 <style>
-  .add {
+  .open {
     margin-left: auto;
     width: 22px;
     height: 22px;
@@ -134,7 +109,7 @@
     cursor: pointer;
   }
 
-  .add:hover {
+  .open:hover {
     color: var(--strong-foreground);
     background: var(--row-hover);
   }

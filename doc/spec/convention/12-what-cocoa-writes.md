@@ -1,6 +1,6 @@
 # 12. What cocoa writes
 
-To be exhaustive, inside a registered folder cocoa creates and maintains only:
+To be exhaustive, inside an experiment folder cocoa creates and maintains only:
 
 - `runs/<run_id>/run.json` — the record;
 - `runs/<run_id>/<rendered template>` — jobs, at launch;

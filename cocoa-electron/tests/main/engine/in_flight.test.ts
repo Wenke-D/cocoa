@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { engine } from '../../support/engine'
-import { write_script } from '../../support/files'
+import { exists, write_script } from '../../support/files'
 import { job_folder } from '../../support/fixtures'
 import { cleanup_temp_dirs, temp_dir } from '../../support/temp_dir'
 
@@ -13,19 +13,20 @@ describe('launches in flight', () => {
   it('collects an already-landed answer when cocoa closes', async () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'close-me')
+    write_script(job, 'launch.sh', 'echo "COCOA_RETURN: sub-landed"\ntouch answered\n')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
 
-    // The script gets a moment to exit before the close — the wait is the
-    // test's, standing in for a user who saw the run land; the close itself
-    // waits for nothing.
+    // The script gets to answer, and a moment to exit, before the close — the
+    // wait is the test's, standing in for a user who saw the run land; the
+    // close itself waits for nothing.
+    await vi.waitFor(() => expect(exists(job, 'answered')).toBe(true), { timeout: 10_000 })
     await new Promise((resolve) => setTimeout(resolve, 500))
-    cocoa.abandon_launches()
+    cocoa.close()
 
     const record = cocoa.job(job).runs.record(run_id)
     expect(record.status).toBe('STARTING')
-    expect(record.submission_id).toBe(`sub-${run_id}`)
+    expect(record.submission_id).toBe('sub-landed')
   })
 
   // A script that has not answered by the close is killed and its run moved
@@ -36,10 +37,9 @@ describe('launches in flight', () => {
     const job = job_folder(dir, 'hung')
     write_script(job, 'launch.sh', "sleep 30\necho 'COCOA_RETURN: late'\n")
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
 
-    cocoa.abandon_launches()
+    cocoa.close()
 
     const record = cocoa.job(job).runs.record(run_id)
     expect(record.status).toBe('ERROR')

@@ -22,7 +22,6 @@ describe('deletion', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'solver')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const kept = await finished_run(cocoa, job)
     const doomed = await finished_run(cocoa, job)
     const newest = await finished_run(cocoa, job)
@@ -49,7 +48,6 @@ describe('deletion', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'busy')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
@@ -73,8 +71,6 @@ describe('deletion', () => {
     const job = job_folder(dir, 'member-job')
     const campaign = campaign_folder(dir, 'sweep', [])
     const cocoa = engine(dir)
-    cocoa.register(job)
-    cocoa.register(campaign)
     plan_lines(campaign, [
       '{"job": "member-job", "params": {"size": "1", "gpu": "0"}}',
       '{"job": "member-job", "params": {"size": "2", "gpu": "0"}}'

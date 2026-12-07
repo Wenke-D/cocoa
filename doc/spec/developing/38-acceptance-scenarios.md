@@ -85,17 +85,18 @@
 4. Confirm the modal stays open and preserves the typed parameters.
 5. Confirm no Campaign run and no Job run were created anywhere in the Explorer.
 
-## Scenario F: Add Folder
+## Scenario F: Open Folder
 
-1. Reset to an empty Explorer.
-2. Click Add Folder and confirm the operating system's folder picker opens.
-3. Cancel it, and confirm the Explorer is unchanged.
-4. Click Add Folder again and pick the bundled `examples/` directory.
-5. Confirm its three Jobs appear in the Jobs group and its Campaign in the Campaigns group.
-6. Confirm the status bar reports how many folders were added.
-7. Pick the same directory again, and confirm nothing is duplicated and the status bar says they are already in the Explorer.
-8. Pick a directory with no manifest anywhere below it.
-9. Confirm it appears with an error, and that Start is disabled for it.
+1. Start cocoa with no folder open.
+2. Click Open Folder and confirm the operating system's folder picker opens.
+3. Cancel it, and confirm the window is unchanged.
+4. Click Open Folder again and pick the bundled `examples/jobs` directory.
+5. Confirm its three Jobs appear in the same window.
+6. Pick `examples/campaigns`, and confirm it opens in a second window that shows only the Campaign.
+7. Pick `examples/jobs/solver-gpu`, and confirm the first window comes to the front and no window opens.
+8. Pick `examples/`, and confirm a notice refuses it and names the window to close.
+9. Quit and start cocoa again, and confirm both windows come back.
+10. Start the Campaign, and confirm the refusal says that its Jobs are not in the open folder.
 
 ## Scenario G: Window Resizing
 

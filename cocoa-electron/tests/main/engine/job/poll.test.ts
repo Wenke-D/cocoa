@@ -13,7 +13,6 @@ describe('polling', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'quiet')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
 
@@ -40,7 +39,6 @@ describe('polling', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'weird')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
 
@@ -62,7 +60,6 @@ describe('a cancel during a refresh', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'racy')
     const cocoa = engine(dir)
-    cocoa.register(job)
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
