@@ -26,6 +26,7 @@ describe('the views', () => {
         job_id: 'solver',
         origin: 'Human',
         started_at: '2026-08-22T22:00:00.000+02:00',
+        running_at: null,
         ended_at: null,
         parameters: '',
         params: {},

@@ -96,6 +96,10 @@ export interface JobRun {
   job_id: string
   origin: RunOrigin
   started_at: string
+  /** When the run's work began, the wait for its deploy, its launch and the
+   * scheduler behind it; `null` while it waits, and for a run that ended
+   * without running. */
+  running_at: string | null
   /** When the run reached a terminal status, or `null` while it has not. */
   ended_at: string | null
   /** Render and launch params together, written out as `--name value`. */
@@ -159,6 +163,9 @@ export interface CampaignRun {
   campaign_id: string
   by: Trigger
   started_at: string
+  /** When the first of the campaign's runs began its work; `null` while they
+   * all wait, and when none ever ran. */
+  running_at: string | null
   ended_at: string | null
   parameters: string
   params: Params

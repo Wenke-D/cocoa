@@ -1,9 +1,10 @@
 <script lang="ts">
   import { is_active, is_deletable, is_terminal } from '@shared/run_status'
   import {
-    format_duration,
     format_relative,
+    format_run_duration,
     format_started_at,
+    format_waited,
     manifest_blocking_reason,
     origin_label,
     trigger_label
@@ -177,6 +178,7 @@
             <col style="width: 54px" />
             <col />
             <col style="width: 100px" />
+            <col style="width: 100px" />
             <col style="width: 124px" />
             <col style="width: 96px" />
           </colgroup>
@@ -185,7 +187,7 @@
               <th aria-label="Status"></th><th class="num">Run</th><th class="over-params"
                 >Arguments</th
               >
-              <th>Duration</th><th>Started</th><th>By</th>
+              <th>Waited</th><th>Duration</th><th>Started</th><th>By</th>
             </tr>
           </thead>
           <tbody>
@@ -202,7 +204,8 @@
                 <td title={run.parameters}>
                   {#if run.parameters !== ''}<span class="mono params">{run.parameters}</span>{/if}
                 </td>
-                <td class="mono">{format_duration(run.started_at, run.ended_at, app.now_ms)}</td>
+                <td class="mono">{format_waited(run, app.now_ms)}</td>
+                <td class="mono">{format_run_duration(run, app.now_ms)}</td>
                 <td title={format_started_at(run.started_at)}>
                   {format_relative(run.started_at, app.now_ms)}
                 </td>
@@ -223,6 +226,7 @@
           <col style="width: 54px" />
           <col />
           <col style="width: 100px" />
+          <col style="width: 100px" />
           <col style="width: 124px" />
           <col style="width: 96px" />
         </colgroup>
@@ -231,7 +235,7 @@
             <th aria-label="Status"></th><th class="num">Run</th><th class="over-params"
               >Arguments</th
             >
-            <th>Duration</th><th>Started</th><th>By</th>
+            <th>Waited</th><th>Duration</th><th>Started</th><th>By</th>
           </tr>
         </thead>
         <tbody>
@@ -248,7 +252,8 @@
               <td title={run.parameters}>
                 {#if run.parameters !== ''}<span class="mono params">{run.parameters}</span>{/if}
               </td>
-              <td class="mono">{format_duration(run.started_at, run.ended_at, app.now_ms)}</td>
+              <td class="mono">{format_waited(run, app.now_ms)}</td>
+              <td class="mono">{format_run_duration(run, app.now_ms)}</td>
               <td title={format_started_at(run.started_at)}>
                 {format_relative(run.started_at, app.now_ms)}
               </td>

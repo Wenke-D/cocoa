@@ -11,9 +11,10 @@
   import type { Snippet } from 'svelte'
   import {
     deploy_summary,
-    format_duration,
     format_relative,
+    format_run_duration,
     format_started_at,
+    format_waited,
     origin_label,
     query_available
   } from '../../format'
@@ -50,8 +51,12 @@
     <dd>{format_started_at(run.started_at)}</dd>
   </div>
   <div class="fact">
+    <dt>Waited</dt>
+    <dd class="mono">{format_waited(run, app.now_ms)}</dd>
+  </div>
+  <div class="fact">
     <dt>Duration</dt>
-    <dd class="mono">{format_duration(run.started_at, run.ended_at, app.now_ms)}</dd>
+    <dd class="mono">{format_run_duration(run, app.now_ms)}</dd>
   </div>
   <div class="fact">
     <dt>Arguments</dt>

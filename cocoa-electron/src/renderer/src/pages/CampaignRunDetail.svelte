@@ -1,6 +1,12 @@
 <script lang="ts">
   import { is_cancellable, is_terminal } from '@shared/run_status'
-  import { display_status, format_duration, format_started_at, trigger_label } from '../format'
+  import {
+    display_status,
+    format_run_duration,
+    format_started_at,
+    format_waited,
+    trigger_label
+  } from '../format'
   import { tone_color, tone_of } from '../tone'
   import { campaign_run, job_run } from '@shared/world'
   import type { Crumb } from '../route'
@@ -124,8 +130,12 @@
       <dd>{format_started_at(run.started_at)}</dd>
     </div>
     <div class="fact">
+      <dt>Waited</dt>
+      <dd class="mono">{format_waited(run, app.now_ms)}</dd>
+    </div>
+    <div class="fact">
       <dt>Duration</dt>
-      <dd class="mono">{format_duration(run.started_at, run.ended_at, app.now_ms)}</dd>
+      <dd class="mono">{format_run_duration(run, app.now_ms)}</dd>
     </div>
     <div class="fact">
       <dt>Arguments</dt>

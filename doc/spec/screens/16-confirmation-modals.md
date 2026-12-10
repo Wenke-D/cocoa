@@ -17,6 +17,10 @@ will be requested.
 Keep Running                         Cancel Run
 ```
 
+The `Running for` line is for a run whose work began, and its time is the
+run's duration (§22.2). For a run that still waits, the line is
+`Waiting for 6 minutes.`, and its time is the run's wait.
+
 ## 16.2 Campaign Copy
 
 ```text

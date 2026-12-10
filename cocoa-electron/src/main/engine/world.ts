@@ -25,7 +25,7 @@ import {
   members_report_rerunnable
 } from './campaign/report'
 import { report_in_flight, reportable } from './job/report'
-import { all_params, ended_at, started_at } from './record'
+import { all_params, ended_at, running_at, started_at } from './record'
 import type { CampaignRecord, RunRecord } from './record'
 import { report_path } from './report_paths'
 import { is_terminal } from './status'
@@ -162,6 +162,7 @@ function job_run_of(engine: Engine, job_path: string, record: RunRecord, now_iso
     job_id: job_path,
     origin: origin_of(engine, record),
     started_at: started_at(record),
+    running_at: running_at(record),
     ended_at: ended_at(record),
     parameters: format_params(all_params(record)),
     params: all_params(record),
@@ -247,6 +248,7 @@ function campaign_run_of(
     campaign_id: campaign_path,
     by: record.by === 'agent' ? 'Agent' : 'Human',
     started_at: record.started_at,
+    running_at: campaign_running_at(engine, record),
     ended_at: ended,
     parameters: format_params(record.params),
     params: record.params,
@@ -278,6 +280,21 @@ function campaign_run_of(
     mail: mail_of(engine, campaign, record.run_id),
     error: null
   }
+}
+
+/**
+ * When a campaign run's work began: when the first of its runs did, the
+ * earlier attempts of a call run again included (§8.5), so that the answer
+ * stays put when a call is replaced.
+ */
+function campaign_running_at(engine: Engine, record: CampaignRecord): string | null {
+  const begins = [...engine.resolve_members(record), ...engine.resolve_attempts(record)]
+    .map((member) => (member.record === null ? null : running_at(member.record)))
+    .filter((at): at is string => at !== null)
+  if (begins.length === 0) {
+    return null
+  }
+  return begins.reduce((earliest, at) => (Date.parse(at) < Date.parse(earliest) ? at : earliest))
 }
 
 /**

@@ -3,7 +3,12 @@
 // relative to now, in the largest unit that fits (§22.2).
 
 import { describe, expect, it } from 'vitest'
-import { format_duration, format_relative } from '../../../src/renderer/src/format'
+import {
+  format_duration,
+  format_relative,
+  format_run_duration,
+  format_waited
+} from '../../../src/renderer/src/format'
 
 const STARTED = '2026-08-23T10:00:00Z'
 const at = (seconds: number): string => new Date(Date.parse(STARTED) + seconds * 1000).toISOString()
@@ -28,6 +33,35 @@ describe('format_duration', () => {
   it('never runs backwards', () => {
     expect(format_duration(STARTED, null, Date.parse(at(-30)))).toBe('00:00:00')
     expect(format_duration(STARTED, at(-30), 0)).toBe('0s')
+  })
+})
+
+// A run's wait ends where its work begins: the two never count the same second.
+describe('format_waited and format_run_duration', () => {
+  const now = Date.parse(at(600))
+
+  it('ticks the wait, and has no duration, while the run waits', () => {
+    const run = { started_at: STARTED, running_at: null, ended_at: null }
+    expect(format_waited(run, now)).toBe('00:10:00')
+    expect(format_run_duration(run, now)).toBe('—')
+  })
+
+  it('fixes the wait, and ticks the duration, once the work began', () => {
+    const run = { started_at: STARTED, running_at: at(120), ended_at: null }
+    expect(format_waited(run, now)).toBe('2m 0s')
+    expect(format_run_duration(run, now)).toBe('00:08:00')
+  })
+
+  it('counts an ended run from where its work began', () => {
+    const run = { started_at: STARTED, running_at: at(120), ended_at: at(3720) }
+    expect(format_waited(run, now)).toBe('2m 0s')
+    expect(format_run_duration(run, now)).toBe('1h 0m 0s')
+  })
+
+  it('counts a run that ended without running as all wait', () => {
+    const run = { started_at: STARTED, running_at: null, ended_at: at(45) }
+    expect(format_waited(run, now)).toBe('45s')
+    expect(format_run_duration(run, now)).toBe('—')
   })
 })
 

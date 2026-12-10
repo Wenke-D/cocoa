@@ -46,7 +46,8 @@ Job history:
             38    the status dot (§23), under no heading; with the panel's 14px inset
 Run         54    a run id, flush right, so the digits line up, with room after it
 Arguments    —    remainder; the run's arguments, as given, on code's ground
-Duration   100    `HH:MM:SS` while it runs, `1h 12m 33s` once it ended
+Waited     100    `HH:MM:SS` while it waits, `2m 10s` once its work began
+Duration   100    `HH:MM:SS` while it runs, `1h 12m 33s` once it ended; `—` before
 Started    124    `2 days ago`; the locale date and time on hover
 By          96    `you`, `agent`, or a campaign name and call number, truncated
 ```
@@ -57,6 +58,7 @@ Campaign history:
             38
 Run         54
 Arguments    —    remainder
+Waited     100
 Duration   100
 Started    124
 By          96
@@ -89,6 +91,14 @@ length once it has ended: `1h 12m 33s`, `2m 0s`, `5s`, the empty leading
 units dropped. A finished run's duration is a fact, and `00:00:00` reads as
 a clock still to start. The same helper serves the detail pages, so they
 agree with the table.
+
+A run has two lengths of time, and each has its own column (convention §9).
+`Waited` is the time before the run's work began: its deploy, its launch and
+the scheduler's queue. `Duration` is the time of the work, and it does not
+include the wait. Only one of the two is a clock at a time. While the run
+waits, `Waited` is the clock and `Duration` shows `—`. When the work begins,
+`Waited` becomes a length and `Duration` becomes the clock. A run that ended
+without running keeps `—`, and all its time is in `Waited`.
 
 A start is said relative to now — `just now`, `38 seconds ago`, `2 days
 ago`, `3 months ago` — in the largest unit that fits, whole; the locale date

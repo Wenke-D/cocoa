@@ -208,6 +208,20 @@ export function started_at(record: RunRecord): string {
   return record.history[0]?.at ?? record.history[record.history.length - 1]?.at ?? ''
 }
 
+/**
+ * When the run's work began (§9): its first change to a status that says the
+ * scheduler took it out of the queue. A poll can miss `RUNNING` on a short
+ * run, so the status that ends the work counts too. `null` while the run
+ * waits, and for a run that ended without running.
+ */
+export function running_at(record: RunRecord): string | null {
+  const change = record.history.find(
+    (entry) =>
+      entry.status === 'RUNNING' || entry.status === 'COMPLETED' || entry.status === 'FAILED'
+  )
+  return change?.at ?? null
+}
+
 /** The first terminal change's time, if the run has ended (§9). */
 export function ended_at(record: RunRecord): string | null {
   const change = record.history.find((entry) => is_terminal(entry.status))

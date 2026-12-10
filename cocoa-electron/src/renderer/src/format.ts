@@ -113,6 +113,30 @@ export function format_duration(
   return parts.join(' ')
 }
 
+/** The three moments a run's times are counted between, a job's run or a campaign's. */
+interface RunTimes {
+  started_at: string
+  running_at: string | null
+  ended_at: string | null
+}
+
+/**
+ * How long a run waited before its work began: its deploy, its launch and
+ * the scheduler's queue. A clock while it waits; a run that ended without
+ * running waited until its end.
+ */
+export function format_waited(run: RunTimes, now_ms: number): string {
+  return format_duration(run.started_at, run.running_at ?? run.ended_at, now_ms)
+}
+
+/** How long a run's work has taken, its wait left out; a dash for a run whose work never began. */
+export function format_run_duration(run: RunTimes, now_ms: number): string {
+  if (run.running_at === null) {
+    return '—'
+  }
+  return format_duration(run.running_at, run.ended_at, now_ms)
+}
+
 const DAY_SECONDS = 86400
 
 /** The units of `format_relative`, longest first; a month is thirty days and a year 365. */

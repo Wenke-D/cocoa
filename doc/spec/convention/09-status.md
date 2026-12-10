@@ -47,8 +47,19 @@ continues, and the next good poll replaces it with the real status.
 
 A run's full status history is kept in its record with a timestamp per change,
 so the last known status stays visible even while the current one is
-`UNREACHABLE`. Duration runs from the record's start to the first terminal
-change.
+`UNREACHABLE`.
+
+The history also gives a run two lengths of time, and they do not overlap:
+
+- **The wait** is from the record's start to the moment the run's work began.
+  It includes the deploy, the launch and the time in the scheduler's queue.
+- **The duration** is from the moment the work began to the first terminal
+  change. It includes the report, and it does not include the wait.
+
+The work began at the first change to `RUNNING`. A poll can miss `RUNNING` on
+a short run. For such a run, the work began at the first change to
+`COMPLETED` or `FAILED`. A run that ended without one of these three statuses
+never ran: all its time is wait, and it has no duration.
 
 Every timestamp a record carries — `started_at`, each status change, the
 campaign's `report.at` — is RFC 3339 with the writer's UTC offset,
@@ -73,6 +84,11 @@ not a field in the record and not cached in the UI. In order:
 5. All members succeeded and nothing failed to launch → the campaign's own report
    decides: in flight → `ANALYZING` (a regenerate's too, §8.3, though the old
    report is still on disk), on disk → `SUCCEEDED`, script failed → `ERROR`.
+
+A campaign run's work began when the first of its runs began its work (§9).
+The earlier attempts of a call that was run again (§8.5) count as its runs.
+Its wait and its duration follow from that moment as a job run's do, to the
+campaign's end (§8.2).
 
 A failing member never aborts its siblings — instances are independent — so the
 campaign stays active until every member is terminal.

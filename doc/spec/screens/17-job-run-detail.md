@@ -36,6 +36,7 @@ Show:
 Run ID
 Started
 Ended
+Waited
 Duration
 Last successful query
 Query health
@@ -49,6 +50,10 @@ Source    Nightly Benchmark · Run 2026-08-15 10:24 · call 4
 ```
 
 Do not show an end time for an active run.
+
+`Waited` and `Duration` are the two lengths of time of §22.2: the time before
+the run's work began, and the time of the work. They never count the same
+second.
 
 ## 17.3 Arguments
 

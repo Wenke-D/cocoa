@@ -223,6 +223,53 @@ describe('build_world', () => {
     })
   })
 
+  // The wait before a run's work is not part of its duration (§9): the page
+  // counts the two apart, from the moment the scheduler took the run.
+  it("dates a run's work from when the scheduler took it", async () => {
+    const dir = temp_dir()
+    const job = job_folder(dir, 'queued')
+    const cocoa = engine(dir)
+    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    await settle(cocoa)
+    write(job, 'poll-state', 'PENDING')
+    await cocoa.poll_job(job)
+    expect(build_world(cocoa, null).job_runs[job][String(run_id)].running_at).toBeNull()
+
+    write(job, 'poll-state', 'RUNNING')
+    await cocoa.poll_job(job)
+    const record = cocoa.job(job).runs.record(run_id)
+    const taken = record.history.find((change) => change.status === 'RUNNING')?.at
+    expect(taken).toBeDefined()
+    expect(build_world(cocoa, null).job_runs[job][String(run_id)].running_at).toBe(taken)
+  })
+
+  // A campaign's work begins with the first of its members' (§9.1).
+  it("dates a campaign run's work from its first member's", async () => {
+    const dir = temp_dir()
+    const job = job_folder(dir, 'member-job')
+    const campaign = campaign_folder(dir, 'sweep', ['member-job', 'member-job'])
+    const cocoa = engine(dir)
+    const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
+    await settle(cocoa)
+    write(job, 'poll-state', 'PENDING')
+    await cocoa.poll_job(job)
+    expect(
+      build_world(cocoa, null).campaign_runs[campaign][String(start.run_id)].running_at
+    ).toBeNull()
+
+    write(job, 'poll-state', 'RUNNING')
+    await cocoa.poll_job(job)
+    const world = build_world(cocoa, null)
+    const begins = start.members.map(
+      (member) => world.job_runs[job][String(member.run_id)].running_at
+    )
+    expect(begins.every((at) => at !== null)).toBe(true)
+    const earliest = begins.reduce((a, b) =>
+      Date.parse(b as string) < Date.parse(a as string) ? b : a
+    )
+    expect(world.campaign_runs[campaign][String(start.run_id)].running_at).toBe(earliest)
+  })
+
   // A campaign has no history of its own (§9.1): it ends when its last member
   // does, and until then its clock runs.
   it("dates a campaign run's end by its last member's", async () => {

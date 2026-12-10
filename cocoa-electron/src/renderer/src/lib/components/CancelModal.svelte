@@ -5,7 +5,7 @@
 <script lang="ts">
   import { is_active, is_terminal } from '@shared/run_status'
   import { campaign_run, job_run } from '@shared/world'
-  import { format_clock, format_duration } from '../../format'
+  import { format_clock, format_run_duration, format_waited } from '../../format'
   import { close_overlay, confirm_cancel } from '../../overlays.svelte'
   import { app } from '../../state.svelte'
   import { entity_name, entity_of } from '../../world_queries'
@@ -28,7 +28,9 @@
         subject: entity_name(entity_of(target.job_id)),
         lines: [
           `Started at ${format_clock(run.started_at)}`,
-          `Running for ${format_duration(run.started_at, run.ended_at, app.now_ms)}.`,
+          run.running_at === null
+            ? `Waiting for ${format_waited(run, app.now_ms)}.`
+            : `Running for ${format_run_duration(run, app.now_ms)}.`,
           '',
           'The cancellation operation defined by the manifest will be requested.'
         ],
