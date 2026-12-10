@@ -21,16 +21,24 @@ import type {
   DeleteResult,
   LockReportResult,
   LockReportTarget,
+  MailAccount,
+  MailRecipients,
+  MailResult,
+  MailSettings,
+  MailSettingsResult,
+  MailSwitchTarget,
   RerunReportResult,
   RerunReportTarget,
   SaveReportResult,
   SaveReportTarget,
+  SendMailTarget,
   VisualizeResult,
   VisualizeTarget
 } from '@shared/protocol'
 import { throw_cocoa } from '@shared/error'
 import { empty_world } from '@shared/world'
 import { boot } from '../boot'
+import { mail_settings } from '../mail/app_mail'
 import * as operations from './operations'
 import { display_path } from '../engine/world'
 import { bring_forward, open_directory, workspace_at } from '../shell/windows'
@@ -68,10 +76,18 @@ export function register_ipc(): void {
       event,
       name: string,
       parameters: Record<string, unknown>,
-      replaces?: ReplaceTarget
+      replaces?: ReplaceTarget,
+      mail?: boolean
     ): Promise<StartResult> => {
       const { engine, publisher } = workspace_of(event)
-      const result = await operations.start_run(engine, name, parameters, 'human', replaces)
+      const result = await operations.start_run(
+        engine,
+        name,
+        parameters,
+        'human',
+        replaces,
+        mail === true
+      )
       publisher.publish_cycle()
       return result
     }
@@ -187,6 +203,49 @@ export function register_ipc(): void {
       send([{ kind: 'notice', level: 'error', text: error.message }])
     )
   })
+
+  // A switch is a field on the record: written, published, answered.
+  ipcMain.handle('cocoa:set_mail', (event, target: MailSwitchTarget): MailResult => {
+    const { engine, publisher } = workspace_of(event)
+    const result = operations.set_mail(engine, target)
+    publisher.publish_cycle()
+    return result
+  })
+
+  // Published twice: the page reads `Sending` while the script and the send
+  // run, and the outcome once they are done.
+  ipcMain.handle('cocoa:send_mail', async (event, target: SendMailTarget): Promise<MailResult> => {
+    const { engine, publisher } = workspace_of(event)
+    const sending = operations.send_mail(engine, target)
+    publisher.publish_cycle()
+    const result = await sending
+    publisher.publish_cycle()
+    return result
+  })
+
+  // Mail settings are the profile's, not a workspace's: any window may ask.
+  ipcMain.handle('cocoa:mail_settings', (): MailSettings => mail_settings.view())
+
+  ipcMain.handle('cocoa:set_mail_account', (_event, account: MailAccount): MailSettingsResult => {
+    try {
+      mail_settings.set_account(account.key, account.from)
+      return { ok: true, settings: mail_settings.view() }
+    } catch (error) {
+      return { ok: false, message: (error as Error).message }
+    }
+  })
+
+  ipcMain.handle(
+    'cocoa:set_mail_recipients',
+    (_event, recipients: MailRecipients): MailSettingsResult => {
+      try {
+        mail_settings.set_recipients(recipients.entity_id, recipients.text)
+        return { ok: true, settings: mail_settings.view() }
+      } catch (error) {
+        return { ok: false, message: (error as Error).message }
+      }
+    }
+  )
 
   // The status bar's refresh: it waits out a tick already under way and says
   // how it went. One at a time — a second while it is pending is ignored,

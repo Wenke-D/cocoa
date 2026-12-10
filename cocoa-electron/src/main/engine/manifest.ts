@@ -37,6 +37,8 @@ export interface JobManifest {
   deploy: Command
   /** Opens a viewer on a reported run, by hand; `null` when the job has none (§7.7). */
   visualize: Command | null
+  /** Writes the mail that carries a run's report; `null` when the job has none (§7.8). */
+  mail: Command | null
 }
 
 export interface CampaignManifest {
@@ -48,6 +50,8 @@ export interface CampaignManifest {
   report: Command
   /** Opens a viewer on a reported run, by hand; `null` when the campaign has none (§8.4). */
   visualize: Command | null
+  /** Writes the mail that carries a run's report; `null` when the campaign has none (§8.6). */
+  mail: Command | null
 }
 
 export type Manifest = JobManifest | CampaignManifest
@@ -314,7 +318,8 @@ function load_job(folder: string, manifest_path: string, raw: TomlTable): JobMan
       'cancel',
       'check',
       'deploy',
-      'visualize'
+      'visualize',
+      'mail'
     ],
     manifest_path
   )
@@ -404,14 +409,15 @@ function load_job(folder: string, manifest_path: string, raw: TomlTable): JobMan
       manifest_path,
       '[deploy].command'
     ),
-    visualize: optional_command(raw.visualize, manifest_path, 'visualize')
+    visualize: optional_command(raw.visualize, manifest_path, 'visualize'),
+    mail: optional_command(raw.mail, manifest_path, 'mail')
   }
 }
 
 function load_campaign(manifest_path: string, raw: TomlTable): CampaignManifest {
   reject_unknown_keys(
     raw,
-    ['kind', 'name', 'description', 'plan', 'report', 'visualize'],
+    ['kind', 'name', 'description', 'plan', 'report', 'visualize', 'mail'],
     manifest_path
   )
 
@@ -436,6 +442,7 @@ function load_campaign(manifest_path: string, raw: TomlTable): CampaignManifest 
       manifest_path,
       '[report].command'
     ),
-    visualize: optional_command(raw.visualize, manifest_path, 'visualize')
+    visualize: optional_command(raw.visualize, manifest_path, 'visualize'),
+    mail: optional_command(raw.mail, manifest_path, 'mail')
   }
 }

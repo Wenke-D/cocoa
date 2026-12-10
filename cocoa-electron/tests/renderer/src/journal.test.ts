@@ -20,6 +20,7 @@ function entity(id: string, extra: Partial<Entity> = {}): Entity {
     parameters: [
       { name: 'size', type: 'string', values: null, list: false, description: 'the size' }
     ],
+    mailable: false,
     ...extra
   }
 }
@@ -42,6 +43,7 @@ function job_run(id: string, extra: Partial<JobRun> = {}): JobRun {
     report_locked: false,
     attachments: 0,
     visualizable: false,
+    mail: null,
     deploy: null,
     error: null,
     ...extra
@@ -68,6 +70,7 @@ function campaign_run(id: string, extra: Partial<CampaignRun> = {}): CampaignRun
     report_locked: false,
     attachments: 0,
     visualizable: false,
+    mail: null,
     error: null,
     ...extra
   }

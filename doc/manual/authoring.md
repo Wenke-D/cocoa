@@ -27,11 +27,13 @@ records inside the folder — copy the folder and the history comes along.
   cocoa.toml              # the manifest: the interface to cocoa
   job.sbatch.tmpl        # jobs: the template (the middle name is yours)
   check.sh  deploy.sh  launch.sh  poll.py  report.py  cancel.sh
+  mail.py                # optional: the mail that carries a report
   runs/                  # maintained by cocoa: this folder's history
     <run_id>/
       run.json           # record: arguments, submission id, status history
       job.sbatch         # the rendered template (jobs)
       members.json       # the fan-out (campaigns)
+      mail.txt           # the mail, when the folder has a mail script
       report/attachment/ # the report's attachments, when it brings any
   report/                # report output, at the folder root
     <run_id>.txt         # the quick answer   } at least one,
@@ -91,9 +93,12 @@ command     = "./report.py"
 
 [visualize]                         # optional
 command     = "./visualize.py"
+
+[mail]                              # optional
+command     = "./mail.py"
 ```
 
-All six scripts are **required**; `visualize` is the one optional script. A run whose status can never update is a
+All six scripts are **required**; `visualize` and `mail` are the two optional scripts. A run whose status can never update is a
 dead end in a monitoring tool, and a run that cannot be stopped is worse — a
 folder that truly has nothing to cancel still declares a `cancel` script,
 even one that only exits 0. Likewise a folder with nothing to deploy declares
@@ -302,6 +307,34 @@ open (§7.7). Print freely; only a non-zero exit is shown, as an error with
 the end of the output. The attachment directory is absent when the report
 attached nothing, so check before reading it.
 
+**`mail`** (optional) — `./mail.py --run 41 --submission 5001 --report-dir
+report --attachment-dir runs/41/report/attachment --out runs/41/mail.txt`.
+Writes the mail that carries the run's report, into the file `--out` names
+(§7.8):
+
+```
+Subject: solver-gpu run 41: PASS, residual 2.1e-07
+
+Mesh fine, 256 nodes, 14 minutes.
+Every stage passed.
+```
+
+The first line is `Subject: ` and the subject, the second line is empty, and
+the rest is the body. The body is plain text only. Read the report from
+`--report-dir` (`<run>.txt`, `<run>.html`, or both) and say what a person
+needs without opening cocoa: the verdict in the subject, the numbers in the
+body. `COCOA_RUN_STATUS` is `FAILED` for a failed run, as for `report`.
+
+A folder with this script gets a `Mail the report` switch on its launch page
+and a `Mail` row on each run's page. With the switch on, cocoa sends the mail
+once, when the run finishes and reports without help. A run with no report
+has no mail, and a `Regenerate` turns the switch off: the person who asked
+is there to read the report. From then on a person sends the mail from the
+run's page. The script does not choose
+the recipients or the sender: the person sets the Resend account in cocoa's
+Settings, and the recipients in the experiment's settings, and neither is
+stored in the folder.
+
 ## 6. A campaign's manifest and scripts
 
 ```toml
@@ -352,6 +385,10 @@ when that is all it wrote, so check the extension before parsing it. Output
 rules are the job report's: `report/7.txt`, `report/7.html`, or both;
 attachments optional.
 
+**`mail`** (optional) — as a job's, with `--members runs/7/members.json` in
+place of `--submission`, for the campaign's own report (§8.6). The member
+runs are not mailed by the campaign's switch.
+
 **`visualize`** (optional) — as a job's, with `--run 7`, once the campaign's
 report has landed. `runs/7/members.json` is still there to find every
 member's report and attachments.
@@ -366,7 +403,7 @@ member's report and attachments.
 - Records in `runs/` are readable JSON and safe to read from scripts; they
   are written atomically. Never write them.
 - Timeouts (defaults): check, launch, poll, cancel 60 s; plan 120 s; deploy,
-  report 600 s; visualize none — a person closes it.
+  report 600 s; mail 60 s; visualize none — a person closes it.
 - A run cocoa deletes takes `runs/<id>/` (its attachments included) and
   `report/<id>.*` with it — for a
   campaign run, its dispatched runs too (§12.1); run ids otherwise never repeat.

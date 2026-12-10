@@ -18,6 +18,10 @@ export type Route =
   | { page: 'empty' }
   | { page: 'entity'; entity_id: string }
   | { page: 'start'; entity_id: string }
+  /** cocoa's own settings: the mail account. */
+  | { page: 'settings' }
+  /** One experiment's settings: who its mails go to. */
+  | { page: 'entity_settings'; entity_id: string }
   | { page: 'job_run'; job_id: string; run_id: string }
   | { page: 'campaign_run'; campaign_id: string; run_id: string }
   /**

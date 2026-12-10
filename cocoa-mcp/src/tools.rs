@@ -53,7 +53,7 @@ pub(crate) fn tools() -> Value {
         },
         {
             "name": "cocoa_start",
-            "description": "Start a Job or Campaign by name. Every declared parameter must be supplied, shaped as declared (cocoa_job lists them with type, values and description). Every start runs the Job's check first: the run appears STARTING at once, or DEPLOYING while a stale Job is deployed first; a check that answers CONFLICT refuses the start with its reason and records nothing. Returns the run id; the run advances as its scripts answer.",
+            "description": "Start a Job or Campaign by name. Every declared parameter must be supplied, shaped as declared (cocoa_job lists them with type, values and description). Every start runs the Job's check first: the run appears STARTING at once, or DEPLOYING while a stale Job is deployed first; a check that answers CONFLICT refuses the start with its reason and records nothing. Returns the run id; the run advances as its scripts answer. `mail: true` turns the run's mail on, for an experiment that cocoa_list_jobs or cocoa_list_campaigns shows as `mailable`: when the run finishes and its report lands with nobody stepping in, cocoa mails the report to the recipients the user set for the experiment. Set it only when the user asks for the result by mail. Refused, and nothing started, for an experiment with no mail script.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -68,8 +68,21 @@ pub(crate) fn tools() -> Value {
                             ]
                         },
                     },
+                    "mail": { "type": "boolean", "description": "true to mail the report when it lands. Default: false." },
                 },
                 "required": ["experiment"],
+            },
+        },
+        {
+            "name": "cocoa_send_mail",
+            "description": "Send a Job run's or a Campaign run's mail now, as the run page's Send button does: cocoa runs the experiment's mail script and mails what it wrote to the recipients the user set for the experiment, through the user's mail account. It reaches people, so send only when the user asks. Returns who it went to; it may take a minute. Refused, with the reason, for an experiment with no mail script, a run with no report or one whose report is being generated, a missing mail account or no recipients (the user sets both in the window; you cannot), a mail script that failed, or the mail service's refusal. The run's `mail` in cocoa_job or cocoa_campaign then says the same.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "experiment": { "type": "string", "description": "The Job's or Campaign's name." },
+                    "run_id": { "type": "string", "description": "The run's id, as cocoa_job or cocoa_campaign lists it (ids are per experiment)." },
+                },
+                "required": ["experiment", "run_id"],
             },
         },
         {
@@ -125,10 +138,34 @@ pub(crate) fn call_tool(name: &str, arguments: &Value) -> Result<Value, (i64, St
                 .and_then(Value::as_object)
                 .map(|object| object.clone().into_iter().collect())
                 .unwrap_or_default();
+            let mail = arguments
+                .get("mail")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
             http(
                 "POST",
                 &format!("/experiments/{}/runs", percent_encode(experiment)),
-                Some(json!({ "parameters": parameters }).to_string()),
+                Some(json!({ "parameters": parameters, "mail": mail }).to_string()),
+            )
+        }
+        "cocoa_send_mail" => {
+            let experiment = arguments
+                .get("experiment")
+                .and_then(Value::as_str)
+                .ok_or((-32602, "cocoa_send_mail needs `experiment`".to_owned()))?;
+            let run_id = arguments
+                .get("run_id")
+                .and_then(Value::as_str)
+                .ok_or((-32602, "cocoa_send_mail needs `run_id`".to_owned()))?;
+            http(
+                "POST",
+                &format!(
+                    "/experiments/{}/runs/{}/mail",
+                    percent_encode(experiment),
+                    percent_encode(run_id)
+                ),
+                // Empty, but there: a body is what makes the request a POST.
+                Some(String::new()),
             )
         }
         "cocoa_cancel" => {

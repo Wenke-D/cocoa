@@ -85,6 +85,7 @@ describe('the socket', () => {
           },
           rerun_report: () => ({ ok: true }),
           lock_report: () => ({ ok: true }),
+          send_mail: async () => ({ ok: true }),
           cancel: async () => ({ ok: false, message: 'unused' })
         })
       )
@@ -133,6 +134,7 @@ describe('the socket', () => {
           start: async () => ({ ok: true, run_id: '7' }),
           rerun_report: () => ({ ok: true }),
           lock_report: () => ({ ok: true }),
+          send_mail: async () => ({ ok: true }),
           cancel: async () => ({ ok: false, message: 'unused' })
         })
       )

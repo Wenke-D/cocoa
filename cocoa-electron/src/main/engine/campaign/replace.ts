@@ -5,6 +5,7 @@
 import type { Engine } from '../engine'
 import { EngineError } from '../errors'
 import { start_job } from '../job/start'
+import { mail_off } from '../record'
 import type { CampaignMember, CampaignRecord, RunOrigin } from '../record'
 import { locked_refusal } from '../report_lock'
 import { is_terminal } from '../status'
@@ -77,7 +78,8 @@ function call_to_replace(
  * place (§8.5). The start is an ordinary one (§7.5) under the campaign's
  * origin and the call's number; once it is recorded the member points at it,
  * the replaced run joins the member's `attempts`, and a campaign report
- * already attempted is owed again. A refused start leaves the campaign as it
+ * already attempted is owed again, and the campaign's mail switch goes off
+ * (§8.6). A refused start leaves the campaign as it
  * was. Answers the new run's id.
  */
 export async function replace_member(
@@ -120,6 +122,7 @@ export async function replace_member(
   if (current.report !== undefined) {
     current.report = { attempted: false }
   }
+  mail_off(current)
   campaign.runs.write(current)
   return new_run_id
 }

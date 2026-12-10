@@ -73,11 +73,13 @@ GET  /campaigns                    every Campaign, same shape
 GET  /jobs/{name}                  one Job and its runs, with file locations
 GET  /campaigns/{name}             one Campaign, its runs, their calls (each with
                                    the earlier `attempts` it replaced) and locations
-POST /experiments/{name}/runs      {"parameters": {…}} → 201 {"run_id": "…"}
+POST /experiments/{name}/runs      {"parameters": {…}, "mail": false} → 201 {"run_id": "…"}
 POST /experiments/{name}/runs/{run_id}/report
                                    re-run a run's report → 202, once it is due
 POST /experiments/{name}/runs/{run_id}/report/lock
                                    {"locked": true|false} → 200
+POST /experiments/{name}/runs/{run_id}/mail
+                                   send a run's mail now → 200, once it has gone
 POST /experiments/{name}/runs/{run_id}/cancel
                                    cancel a job or campaign run → 202, once its
                                    cancel script accepts
@@ -139,6 +141,26 @@ bytes. `location.report` is one path: the run's `report/<id>.txt`, or its
 other, when both exist, sits beside it with the other extension. An agent
 reads those paths directly; the socket stays a control channel and never
 becomes a file server.
+
+A run's mail (convention §7.8, §8.6) is on the surface in three places:
+
+- A read gives each run's `mail`: `on`, `sent_at`, `sent_to` and `error`, or
+  `null` when the experiment has no mail script. The lists give each
+  experiment's `mailable`.
+- A start takes `"mail": true`, which turns the new run's switch on, as the
+  Start page's switch does. The answer then carries `"mail": true`. For an
+  experiment with no mail script it is a `400`, and nothing starts. Without
+  it the switch is off.
+- `POST /experiments/{name}/runs/{run_id}/mail` sends the run's mail now, as
+  the run page's `Send` does. It answers `200` with `{run_id, sent_to}` once
+  the mail has gone, which takes as long as the mail script and the mail
+  service take. `400` carries the workbench's refusal or the reason the mail
+  was not sent; `404` names an experiment or run that is not there.
+
+The socket cannot turn the switch of a run that has started, and it cannot
+read or change the mail account or the recipients: those are the person's,
+set in the window (§46). The agent manual asks an agent to use mail only when
+told to, because a mail reaches people.
 
 A folder's `visualize` script (convention §7.7) is not on the surface: it
 opens a window for a person. An agent looks at a run through the locations
@@ -239,7 +261,7 @@ the right route rather than flatly refused.
 
 `cocoa-mcp-server` serves this same surface as MCP tools (`cocoa_help`,
 `cocoa_open`, `cocoa_list_jobs`, `cocoa_job`, `cocoa_start`, `cocoa_cancel`,
-`cocoa_lock_report`, …), so an agent runtime speaks to cocoa through its own
+`cocoa_lock_report`, `cocoa_send_mail`, …), so an agent runtime speaks to cocoa through its own
 tool protocol instead of raw HTTP. An agent's MCP client
 launches the binary and speaks JSON-RPC over stdio; every tool call becomes
 one request over the socket, and the socket's answers pass through verbatim.

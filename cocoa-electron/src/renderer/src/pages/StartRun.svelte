@@ -11,7 +11,8 @@
   import { job_run } from '@shared/world'
   import { describe_values } from '@shared/params'
   import type { ParamSpec, ParamValue, Params } from '@shared/params'
-  import { untrack } from 'svelte'
+  import { onMount, untrack } from 'svelte'
+  import { load_mail_settings, mail_blocker, recipients_of } from '../mail_settings.svelte'
   import { navigate } from '../navigation'
   import { notify } from '../notice'
   import { take_prefill } from '../prefill.svelte'
@@ -24,7 +25,9 @@
   import * as Select from '$lib/components/ui/select'
   import { Spinner } from '$lib/components/ui/spinner'
   import { Textarea } from '$lib/components/ui/textarea'
+  import { Switch } from '$lib/components/ui/switch'
   import KindIcon from '../lib/components/KindIcon.svelte'
+  import MailBlocker from '../lib/components/MailBlocker.svelte'
   import PlayIcon from '@lucide/svelte/icons/play'
 
   let { entity_id }: { entity_id: string } = $props()
@@ -41,6 +44,12 @@
   let error = $state<string | null>(null)
   /** The campaign call this run takes the place of (§18.3), from a call's Refill. */
   let replaces = $state<ReplaceTarget | null>(null)
+  /** Whether the run's report is mailed when it lands (convention §7.8). Off at every start. */
+  let mail = $state(false)
+
+  const blocker = $derived(mail_blocker(entity_id))
+
+  onMount(() => void load_mail_settings())
 
   /** What the page says above the fields when the run replaces a call. */
   const replacing = $derived.by(() => {
@@ -134,7 +143,12 @@
     // A proxy does not cross IPC; the replacement goes as a plain object.
     const target = replaces === null ? undefined : $state.snapshot(replaces)
     try {
-      result = await window.cocoa.start_run(entity.name, values_of(entity.parameters), target)
+      result = await window.cocoa.start_run(
+        entity.name,
+        values_of(entity.parameters),
+        target,
+        entity.mailable && mail && blocker === null
+      )
     } catch (cause) {
       result = { ok: false, message: (cause as Error).message }
     }
@@ -237,6 +251,22 @@
         <p class="none">This experiment takes no parameters.</p>
       {/each}
 
+      {#if entity.mailable}
+        <div class="field">
+          <label class="name mail">
+            <Switch bind:checked={mail} disabled={submitting || blocker !== null} />
+            Mail the report
+          </label>
+          <p class="description">
+            {#if blocker === 'account' || blocker === 'recipients'}
+              <MailBlocker {blocker} {entity_id} />
+            {:else if blocker === null}
+              When the report lands, it is sent to {recipients_of(entity_id).join(', ')}.
+            {/if}
+          </p>
+        </div>
+      {/if}
+
       {#if error !== null}
         <div class="error">
           {#each error.split('\n') as line, index (index)}
@@ -319,6 +349,12 @@
     display: block;
     font-weight: 500;
     color: var(--strong-foreground);
+  }
+
+  .name.mail {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
 
   .type {

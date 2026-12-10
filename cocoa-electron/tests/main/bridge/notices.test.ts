@@ -11,10 +11,11 @@ interface Errors {
   launch_errors: EngineError[]
   poll_errors: EngineError[]
   report_errors: EngineError[]
+  mail_errors: EngineError[]
 }
 
 function report(errors: Partial<Errors> = {}): Errors {
-  return { launch_errors: [], poll_errors: [], report_errors: [], ...errors }
+  return { launch_errors: [], poll_errors: [], report_errors: [], mail_errors: [], ...errors }
 }
 
 function failure(message: string): EngineError {

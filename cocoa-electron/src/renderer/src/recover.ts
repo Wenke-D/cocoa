@@ -31,9 +31,11 @@ export function recover(): void {
 
   switch (route.page) {
     case 'empty':
+    case 'settings':
       return
     case 'entity':
     case 'start':
+    case 'entity_settings':
       if (entity_gone(route.entity_id)) {
         app.route = { page: 'empty' }
         notify('That experiment is no longer in this folder.')

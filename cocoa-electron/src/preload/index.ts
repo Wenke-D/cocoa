@@ -9,8 +9,9 @@ const api = {
   start_run: (
     name: string,
     parameters: Record<string, unknown>,
-    replaces?: unknown
-  ): Promise<unknown> => ipcRenderer.invoke('cocoa:start', name, parameters, replaces),
+    replaces?: unknown,
+    mail?: boolean
+  ): Promise<unknown> => ipcRenderer.invoke('cocoa:start', name, parameters, replaces, mail),
 
   cancel: (target: unknown): Promise<unknown> => ipcRenderer.invoke('cocoa:cancel', target),
 
@@ -33,6 +34,18 @@ const api = {
     ipcRenderer.invoke('cocoa:open_attachments', target),
 
   visualize: (target: unknown): Promise<unknown> => ipcRenderer.invoke('cocoa:visualize', target),
+
+  set_mail: (target: unknown): Promise<unknown> => ipcRenderer.invoke('cocoa:set_mail', target),
+
+  send_mail: (target: unknown): Promise<unknown> => ipcRenderer.invoke('cocoa:send_mail', target),
+
+  mail_settings: (): Promise<unknown> => ipcRenderer.invoke('cocoa:mail_settings'),
+
+  set_mail_account: (account: unknown): Promise<unknown> =>
+    ipcRenderer.invoke('cocoa:set_mail_account', account),
+
+  set_mail_recipients: (recipients: unknown): Promise<unknown> =>
+    ipcRenderer.invoke('cocoa:set_mail_recipients', recipients),
 
   refresh_now: (): Promise<unknown> => ipcRenderer.invoke('cocoa:refresh'),
 

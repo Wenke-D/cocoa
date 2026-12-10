@@ -42,7 +42,7 @@ Card padding: 10–12
 
 Default to the operating-system theme.
 
-Provide a three-way choice in the activity bar's gear menu (§8.2), under a `Color Theme` heading:
+Provide a three-way choice on the Settings page (§46.1), under a `Color Theme` heading:
 
 ```text
 System

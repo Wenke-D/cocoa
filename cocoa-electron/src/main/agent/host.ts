@@ -50,8 +50,8 @@ function deps_of({ engine, publisher, refresher }: Workspace): AgentDeps {
     current_world: () => publisher.current_world(),
     // Writes take exactly the path a click takes: the same operation, the
     // same publish. Only the trigger differs.
-    start: async (name, parameters) => {
-      const result = await operations.start_run(engine, name, parameters, 'agent')
+    start: async (name, parameters, mail) => {
+      const result = await operations.start_run(engine, name, parameters, 'agent', undefined, mail)
       publisher.publish_cycle()
       return result
     },
@@ -68,6 +68,14 @@ function deps_of({ engine, publisher, refresher }: Workspace): AgentDeps {
     // As the report row's Lock does (`bridge/ipc.ts`).
     lock_report: (target) => {
       const result = operations.lock_report(engine, target)
+      publisher.publish_cycle()
+      return result
+    },
+    // As the Mail row's Send does (`bridge/ipc.ts`).
+    send_mail: async (target) => {
+      const sending = operations.send_mail(engine, target)
+      publisher.publish_cycle()
+      const result = await sending
       publisher.publish_cycle()
       return result
     },

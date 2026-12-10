@@ -369,3 +369,72 @@ waits for:
 
 It is a person's action: the agent interface does not offer it (§43), since
 what it opens is a window.
+
+## 7.8 `mail`
+
+```
+./mail.py --run 41 --submission 5001 --report-dir report --attachment-dir runs/41/report/attachment --out runs/41/mail.txt
+```
+
+**Optional**, as `visualize` is. It writes the mail that carries one run's
+report. A mail is only a way for a report to travel: a run that has no report
+has no mail, and a folder with no `[mail]` is never offered one.
+
+The script gets what `report` got (§7.3) and where the report is.
+`--report-dir` is the folder's report directory, where the run's
+`<run_id>.txt`, `<run_id>.html`, or both are. `--attachment-dir` is the run's
+attachment directory, which exists only when the report attached something.
+`COCOA_RUN_STATUS` is in its environment as it was in the report's (§7.3.1),
+so one script writes the mail of a failed run and of a completed one. cocoa
+reads nothing the script prints. It reads the file `--out` names, which the
+script writes:
+
+```
+Subject: solver-gpu run 41: PASS, residual 2.1e-07
+
+Mesh fine, 256 nodes, 14 minutes.
+Every stage passed.
+```
+
+The first line is `Subject: ` and the subject. The second line is empty. The
+rest is the body, in plain text; there is no HTML mail. The mail is that text
+and nothing more: cocoa attaches no file to it, not the report and not its
+attachments. cocoa removes the file before the script runs. A script that exits non-zero, that writes no
+file, or that writes one without a subject or without a body, has failed.
+
+The script decides what the mail says, and nothing else. Who sends it and who
+receives it are the person's, and are not in the folder: cocoa keeps the mail
+account, and each experiment's recipients, in its own settings. A folder that is
+copied or moved takes neither with it. One mail goes to all of an
+experiment's recipients together.
+
+**When it is sent.** Each run has a mail switch. It is off unless the person
+who starts the run turns it on at the start. On the run's page, a person can
+turn it on or off until the run has a report.
+
+- With the switch on, cocoa sends the mail once, when the report the run
+  gives without being asked lands: a completed run's, or a failed run's
+  (§7.3.1). The mail is for a person who is away: a run that finishes without
+  help brings them its result.
+- A regenerate (§7.3.2) turns the switch off. Whoever asked for it is there
+  to read the report, so nothing is sent for it, and also not when it gives
+  the run its first report after the report script failed. The person may
+  turn the switch on again while the run still has no report.
+- A person may send the mail by hand, any number of times, for any run that
+  has a report on disk, except while that report is being generated again.
+  The switch plays no part there, and a send by hand does not change it.
+
+Every send runs the script again, so the mail says what the report says now.
+
+**The outcome** is recorded on the run, beside its status and never on it:
+
+```json
+"mail": { "on": true, "sent": { "at": "2026-08-19T17:20:01.123+02:00", "to": ["ada@example.org"] } }
+```
+
+`sent` is the last mail that went out. A send that fails — the script, a
+missing account, no recipients, the mail service's refusal — puts `error`,
+the reason as one string, beside `on`. An earlier `sent` stays, and the next
+send that works removes `error`. A failure is said once as a notice. A mail that has
+had an outcome, good or bad, is not sent again unless a person asks. The
+run's status, its report and its lock are untouched either way.

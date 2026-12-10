@@ -91,6 +91,14 @@ and §15.3 needs "not considered" to be visible. The ticks of an enum *list*
 are different: none ticked is an empty list, which is no value, and Start
 stays disabled for it.
 
+Under the parameters, an experiment with a `[mail]` script (convention §7.8,
+§8.6) has one more field: a `Mail the report` switch. It is off at every
+start, as §15.3 asks of every field. The line under it says who the report is
+sent to when it lands. While the mail account is not set, or the experiment
+has no recipients, the switch is disabled and the line says which is missing,
+with a link to the page that sets it (§46). An experiment with no `[mail]`
+script has no such field. The switch is not a parameter: no script gets it.
+
 What the user has typed is a draft held outside the route: a route is a place,
 and a half-filled form is not one. Leaving the page discards the draft, and so
 does a start that succeeds — coming back to Start opens the empty form §15.3

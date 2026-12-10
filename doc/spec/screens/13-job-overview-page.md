@@ -16,7 +16,8 @@ called, what it is for, where it is:
 At the head's right, `Launch` — the play icon and the verb alone, no `Job` or
 `Campaign` after it: the page's one primary, and the action it is opened for. It
 leads to the Start page (§15). Disabled when the manifest is invalid, its tooltip
-then carrying the reason. There is no `JOB` type label: the tile's sign says it —
+then carrying the reason. Left of it, `Settings`, a secondary button with a gear,
+opens the experiment's settings (§46.2); it is never disabled. There is no `JOB` type label: the tile's sign says it —
 a statement next to the name was one too many.
 
 The description is held to three lines; a longer one scrolls inside itself. The

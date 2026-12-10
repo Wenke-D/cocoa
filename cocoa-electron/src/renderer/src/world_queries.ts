@@ -28,9 +28,11 @@ export function selected_entity_id(): string | null {
   const route = app.route
   switch (route.page) {
     case 'empty':
+    case 'settings':
       return null
     case 'entity':
     case 'start':
+    case 'entity_settings':
       return route.entity_id
     case 'job_run':
       return route.job_id

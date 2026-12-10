@@ -11,6 +11,7 @@
   import { entity_name, entity_of } from '../world_queries'
   import Breadcrumbs from '../lib/components/Breadcrumbs.svelte'
   import CallRow from '../lib/components/CallRow.svelte'
+  import MailFact from '../lib/components/MailFact.svelte'
   import ReportButtons from '../lib/components/ReportButtons.svelte'
   import RunHeader from '../lib/components/RunHeader.svelte'
   import StatusPill from '../lib/components/StatusPill.svelte'
@@ -180,6 +181,9 @@
         />
       </dd>
     </div>
+    {#if run.mail !== null}
+      <MailFact mail={run.mail} entity_id={campaign_id} run_id={run.id} />
+    {/if}
     {#if run.error !== null}
       <div class="fact">
         <dt>Error</dt>

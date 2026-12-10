@@ -11,6 +11,11 @@ To be exhaustive, inside an experiment folder cocoa creates and maintains only:
   script runs, and removed again if the script left it empty (§7.3). Its
   **contents** are the script's.
 
+`runs/<run_id>/mail.txt` is the `mail` script's (§7.8): cocoa removes it
+before the script runs and reads it after. The mail account and each
+experiment's recipients are not in the folder at all; cocoa keeps them in
+its own per-user data.
+
 `visualize` (§7.7) adds nothing here: what it prints goes to a temporary file
 outside the folder, removed when it exits.
 

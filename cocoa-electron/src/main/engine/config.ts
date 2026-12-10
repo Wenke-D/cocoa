@@ -7,6 +7,7 @@ export interface Config {
   report_timeout: number
   check_timeout: number
   deploy_timeout: number
+  mail_timeout: number
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -17,5 +18,6 @@ export const DEFAULT_CONFIG: Config = {
   report_timeout: 600_000,
   check_timeout: 60_000,
   // A deploy may build what it puts in place; it gets the report's allowance.
-  deploy_timeout: 600_000
+  deploy_timeout: 600_000,
+  mail_timeout: 60_000
 }

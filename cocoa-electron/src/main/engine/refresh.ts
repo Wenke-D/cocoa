@@ -16,6 +16,8 @@ export interface RefreshReport {
   poll_errors: EngineError[]
   reports_run: number
   report_errors: EngineError[]
+  /** Mails cocoa owed a run and could not send (§7.8). */
+  mail_errors: EngineError[]
   /** Launches that failed, and deploys that failed the launches waiting on them. */
   launch_errors: EngineError[]
 }
@@ -34,6 +36,7 @@ export async function refresh(engine: Engine): Promise<RefreshReport> {
     poll_errors: [],
     reports_run: 0,
     report_errors: [],
+    mail_errors: [],
     launch_errors: [...deploy_errors, ...engine.in_flight.harvest()]
   }
 
@@ -98,7 +101,9 @@ export async function refresh(engine: Engine): Promise<RefreshReport> {
           await engine.report_run(job.path, run_view.run_id, 'auto')
         } catch (cause) {
           report.report_errors.push(as_engine_error(job.path, cause))
+          continue
         }
+        await mail(engine, job.path, run_view.run_id, report)
       }
     }
   }
@@ -132,11 +137,32 @@ export async function refresh(engine: Engine): Promise<RefreshReport> {
         if (status.status === 'ANALYZING') {
           report.reports_run += 1
           await engine.campaign_report(campaign.path, run_view.run_id)
+        } else {
+          continue
         }
       } catch (cause) {
         report.report_errors.push(as_engine_error(campaign.path, cause))
+        continue
       }
+      await mail(engine, campaign.path, run_view.run_id, report)
     }
   }
   return report
+}
+
+/** Sends the mail of a run whose report has just landed, when cocoa owes it one (§7.8). */
+async function mail(
+  engine: Engine,
+  folder: string,
+  run_id: number,
+  report: RefreshReport
+): Promise<void> {
+  if (engine.closed) {
+    return
+  }
+  try {
+    await engine.send_due_mail(folder, run_id)
+  } catch (cause) {
+    report.mail_errors.push(as_engine_error(folder, cause))
+  }
 }

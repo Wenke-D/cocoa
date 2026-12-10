@@ -20,6 +20,7 @@
   import { Button } from '$lib/components/ui/button'
   import FolderIcon from '@lucide/svelte/icons/folder'
   import PlayIcon from '@lucide/svelte/icons/play'
+  import SettingsIcon from '@lucide/svelte/icons/settings'
   import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert'
 
   let { entity_id }: { entity_id: string } = $props()
@@ -93,6 +94,13 @@
       </div>
     </div>
     <div class="actions">
+      <Button
+        variant="secondary"
+        title="Settings of this experiment"
+        onclick={() => navigate({ page: 'entity_settings', entity_id })}
+      >
+        <SettingsIcon />Settings
+      </Button>
       <Button
         class="start"
         disabled={blocking !== null}

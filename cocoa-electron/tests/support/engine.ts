@@ -1,9 +1,10 @@
 import { Engine } from '../../src/main/engine/engine'
 import type { Config } from '../../src/main/engine/config'
+import type { Mailer } from '../../src/main/engine/mailer'
 
 /** An engine on the workspace `dir`: it finds the experiment folders made there. */
-export function engine(dir: string, config?: Config): Engine {
-  return new Engine(dir, config)
+export function engine(dir: string, config?: Config, mailer?: Mailer): Engine {
+  return new Engine(dir, config, mailer)
 }
 
 /**

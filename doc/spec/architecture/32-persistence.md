@@ -57,3 +57,23 @@ the defaults.
 
 `store.json` and `window-state.json` from earlier builds are not read. They
 stay where they are.
+
+## 32.1 Mail settings
+
+The main process also keeps `mail.json` in `userData`
+(`src/main/mail/settings.ts`), for the Settings pages (§46):
+
+```json
+{
+  "key": "<the Resend API key, encrypted>",
+  "from": "cocoa <cocoa@example.org>",
+  "recipients": { "/abs/experiments/solver-gpu": ["ada@example.org"] }
+}
+```
+
+`key` is the API key encrypted with Electron's `safeStorage`, which uses the
+operating system's key store, then written as base64. It opens only for this
+user on this computer. When the system offers no encryption, the key is
+refused and not written. `recipients` is keyed by the experiment folder's
+canonical path. The file is per profile, as `session.json` is, and it is
+written with mode `0600`.

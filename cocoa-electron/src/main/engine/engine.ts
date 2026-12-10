@@ -19,10 +19,15 @@ import { DEFAULT_CONFIG } from './config'
 import type { Config } from './config'
 import type { EngineError } from './errors'
 import { visualize } from './visualize'
+import { mail_due, send_mail, set_mail } from './mail'
+import { NO_MAILER } from './mailer'
+import type { Mailer } from './mailer'
 import { Deploys } from './deploys'
 import { InFlight } from './in_flight'
 import { JobGates } from './job_gates'
 import * as del from './delete'
+import type { Campaign } from './campaign/campaign'
+import type { Job } from './job/job'
 import { cancel_run } from './job/cancel'
 import { poll_job } from './job/poll'
 import type { PollReport } from './job/poll'
@@ -60,10 +65,15 @@ export class Engine extends Memory {
   readonly replacing = new Set<string>()
   /** Aborted by `close`: kills the report scripts still running. */
   readonly closing = new AbortController()
+  /** Sends the mails the `[mail]` scripts write (§7.8). */
+  readonly mailer: Mailer
+  /** The runs whose mail is being written or sent, as `mail.ts` keys them. */
+  readonly mailing = new Set<string>()
 
-  constructor(root: string, config: Config = DEFAULT_CONFIG) {
+  constructor(root: string, config: Config = DEFAULT_CONFIG, mailer: Mailer = NO_MAILER) {
     super(root)
     this.config = config
+    this.mailer = mailer
     this.in_flight = new InFlight(this)
     this.deploys = new Deploys(this)
   }
@@ -196,6 +206,29 @@ export class Engine extends Memory {
   ): Promise<void> {
     const entity = this.jobs().find((job) => job.path === folder) ?? this.campaign(folder)
     return visualize(entity, run_id, on_failure)
+  }
+
+  /** Turns a job run's or a campaign run's mail on or off (§7.8, §8.6). */
+  set_mail(folder: string, run_id: number, on: boolean): void {
+    set_mail(this.entity(folder), run_id, on)
+  }
+
+  /** Writes and sends a job run's or a campaign run's mail, by hand (§7.8, §8.6). */
+  async send_mail(folder: string, run_id: number): Promise<void> {
+    return send_mail(this, this.entity(folder), run_id)
+  }
+
+  /** Sends the run's mail if cocoa owes it one: the tick's call, once its report has landed (§7.8). */
+  async send_due_mail(folder: string, run_id: number): Promise<void> {
+    const entity = this.entity(folder)
+    const record = entity.runs.find(run_id)
+    if (record !== null && mail_due(record) && (entity.manifest?.mail ?? null) !== null) {
+      await send_mail(this, entity, run_id)
+    }
+  }
+
+  private entity(folder: string): Job | Campaign {
+    return this.jobs().find((job) => job.path === folder) ?? this.campaign(folder)
   }
 
   // ------------------------------------------------------------------

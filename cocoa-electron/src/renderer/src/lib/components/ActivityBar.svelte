@@ -12,6 +12,7 @@
   import FilesIcon from '@lucide/svelte/icons/files'
   import ActivityIcon from '@lucide/svelte/icons/activity'
   import ScrollTextIcon from '@lucide/svelte/icons/scroll-text'
+  import SettingsIcon from '@lucide/svelte/icons/settings'
 
   const active = $derived(active_run_count())
   const badge = $derived(active === 0 ? null : active > 99 ? '99+' : String(active))
@@ -56,6 +57,16 @@
       {/if}
     </button>
   {/each}
+  <!-- Settings is a page, not a sidebar view: it sits apart, at the foot. -->
+  <button
+    class="item settings"
+    class:open={app.route.page === 'settings'}
+    title="Settings"
+    aria-label="Settings"
+    onclick={() => navigate({ page: 'settings' })}
+  >
+    <SettingsIcon class="size-6" strokeWidth={1.5} />
+  </button>
 </nav>
 
 <style>
@@ -119,6 +130,10 @@
     width: 2px;
     border-radius: 0 2px 2px 0;
     background: var(--accent);
+  }
+
+  .settings {
+    margin-top: auto;
   }
 
   .badge {

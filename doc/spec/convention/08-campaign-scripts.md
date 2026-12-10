@@ -236,3 +236,22 @@ that is itself refused (§7.1, §7.5) leaves the campaign as it was.
 
 Launch failures are not members, so a planned instance that never launched
 cannot be run again this way.
+
+## 8.6 `mail`
+
+```
+./mail.py --run 7 --members runs/7/members.json --report-dir report --attachment-dir runs/7/report/attachment --out runs/7/mail.txt
+```
+
+A campaign's mail, as a job's (§7.8): optional, written to `--out` in the
+same form, and sent when the campaign's own report lands unasked if the
+campaign run's switch is on, or by hand afterwards. What turns a job run's
+switch off turns the campaign run's off too: a regenerate of the campaign's
+report or of its members' (§8.3), and a call run again (§8.5). In place of
+`--submission` it gets `--members`, the file its report read (§8.3), and it
+gets no `COCOA_RUN_STATUS`.
+
+A campaign run with no report of its own — a member failed or was cancelled
+(§8.3) — has no mail. The campaign's switch is the campaign's alone: it sends
+nothing for the member runs, each of which has its own switch on its own
+page when its job has a `[mail]`.

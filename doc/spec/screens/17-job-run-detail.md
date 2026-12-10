@@ -174,6 +174,25 @@ automatic path. A campaign run's own Report row has the same button once its
 report has run, landed or failed — `report_rerunnable` on the campaign run —
 and regenerates the campaign's report (convention §8.3).
 
+Under the Report row, a run whose job has a `[mail]` script has a `Mail` row
+(convention §7.8). A campaign run has the same row when the campaign has one
+(convention §8.6). What it shows depends on the run's report:
+
+- Until the run has a report, it is the run's mail switch. Off, it reads
+  `Off`. On, it reads `Sent to <recipients> when the report lands`. While the
+  mail account or the recipients are missing, a switch that is off cannot be
+  turned on, and a line in the warning colour says what is missing, with a
+  link to the page that sets it (§46).
+- `Regenerate` turns the switch off (convention §7.8). On a run whose report
+  script failed, the switch is then shown `Off`, and can be turned on again.
+- Once the run has a report, the switch is gone. The row reads `Sent <time>
+  to <recipients>` for the last mail that went out, or `Not sent`. A send
+  that failed adds the reason, in the error voice.
+- Where the run has a report that is not `Generating`, a `Send` button with
+  a paper-plane icon follows, `Send again` once a mail has gone out. It
+  sends the mail now. The row reads `Sending…` meanwhile, and a notice says
+  `Mail sent.` or the reason it was not.
+
 **A campaign run's `Regenerate` is a split button**, since its report can be
 regenerated at two depths. The face is `Regenerate` as above: the campaign's
 own report, over the members' reports as they are, with nothing asked first.

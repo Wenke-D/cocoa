@@ -42,7 +42,7 @@ It contains, top to bottom:
 1. `Explorer` view icon.
 2. `Active Runs` view icon, carrying the active-run count as a badge.
 3. `Events` view icon.
-4. `Manage` gear, pinned to the foot of the strip.
+4. `Settings` gear, pinned to the foot of the strip.
 
 Behavior:
 
@@ -57,7 +57,7 @@ The badge:
 - Reads `99+` above ninety-nine.
 - Counts a Campaign run once, not once per dispatched child (§21).
 
-The gear opens a menu carrying the `Color Theme` choice (§24.3). It carries nothing else; every other global action has a home elsewhere in the workbench.
+The gear is not a sidebar view: it opens the Settings page (§46.1) in the main content, and is drawn as the open item while that page is shown.
 
 The title of the currently selected entity belongs in the main content, never in global chrome.
 

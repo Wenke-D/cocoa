@@ -28,6 +28,7 @@
   } from '../../commands'
   import { navigate } from '../../navigation'
   import { app } from '../../state.svelte'
+  import MailFact from './MailFact.svelte'
   import ReportButtons from './ReportButtons.svelte'
   import CircleQuestionMarkIcon from '@lucide/svelte/icons/circle-question-mark'
 
@@ -108,6 +109,9 @@
       />
     </dd>
   </div>
+  {#if run.mail !== null}
+    <MailFact mail={run.mail} entity_id={run.job_id} run_id={run.id} />
+  {/if}
   {#if !query_available(run.query_health)}
     <div class="fact">
       <dt>Query</dt>

@@ -41,6 +41,30 @@ export interface RunRecord {
   origin: RunOrigin
   /** The report is locked: not regenerated, and the run not deleted (§7.3.3). */
   report_locked?: true
+  /** The mail that carries the run's report (§7.8). */
+  mail?: RunMail
+}
+
+/**
+ * A run's mail (§7.8, §8.6). `on` asks cocoa to send it when the report the
+ * run gives unasked lands; `sent` and `error` are the last send's outcome,
+ * whoever asked for it. A mail that has had an outcome is never sent again
+ * unasked.
+ */
+export interface RunMail {
+  on: boolean
+  sent?: { at: string; to: string[] }
+  error?: string
+}
+
+/**
+ * Turns a run's mail switch off because someone stepped in — a regenerate, a
+ * call run again (§7.8): whoever did is there to read the report that follows.
+ */
+export function mail_off(record: { mail?: RunMail }): void {
+  if (record.mail?.on === true) {
+    record.mail = { ...record.mail, on: false }
+  }
 }
 
 /**
@@ -115,6 +139,8 @@ export interface CampaignRecord {
   report?: CampaignReport
   /** The campaign's own report is locked, as a job run's can be (§7.3.3). */
   report_locked?: true
+  /** The mail that carries the campaign's own report (§8.6). */
+  mail?: RunMail
 }
 
 /** One succeeded member, as `members.json` lists it. */

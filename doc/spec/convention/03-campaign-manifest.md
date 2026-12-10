@@ -23,6 +23,9 @@ command     = "./report.py"         # gets --run, --members and --attachment-dir
 
 [visualize]                         # optional
 command     = "./visualize.py"      # gets --run, --report-dir and --attachment-dir; by hand
+
+[mail]                              # optional
+command     = "./mail.py"           # as report, with --report-dir and --out
 ```
 
 A campaign has no template, no launch, no poll and no cancel of its own:

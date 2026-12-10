@@ -11,6 +11,7 @@ import { failure } from './answer'
 import { cancel_run } from './cancel'
 import { help } from './help'
 import { lock_report } from './lock'
+import { send_mail } from './mail'
 import { campaign_detail, job_detail, list_entities } from './reads'
 import { rerun_report } from './report'
 import { start_run } from './start'
@@ -113,6 +114,12 @@ export function agent_app(host: AgentHost): express.Express {
     )
   )
   app.post(
+    '/experiments/:name/runs/:run_id/mail',
+    within<{ name: string; run_id: string }>((deps, { name, run_id }) =>
+      send_mail(name, run_id, deps)
+    )
+  )
+  app.post(
     '/experiments/:name/runs/:run_id/cancel',
     within<{ name: string; run_id: string }>((deps, { name, run_id }) =>
       cancel_run(name, run_id, deps)
@@ -130,6 +137,7 @@ export function agent_app(host: AgentHost): express.Express {
     '/experiments/:name/runs',
     '/experiments/:name/runs/:run_id/report',
     '/experiments/:name/runs/:run_id/report/lock',
+    '/experiments/:name/runs/:run_id/mail',
     '/experiments/:name/runs/:run_id/cancel'
   ]
   app.all(surface, (_request, response) => reply(response, failure(405, 'unsupported method')))

@@ -14,7 +14,7 @@ import { EngineError, as_engine_error } from '../errors'
 import * as invoke from '../invoke'
 import type { Invocation } from '../invoke'
 import { reportable, request_report } from '../job/report'
-import { all_params, now_stamp } from '../record'
+import { all_params, mail_off, now_stamp } from '../record'
 import type { CampaignMembersFile, CampaignRecord, RunRecord } from '../record'
 import { primary_report_path, report_dir, report_on_disk } from '../report_paths'
 import { locked_refusal } from '../report_lock'
@@ -78,6 +78,7 @@ export function request_campaign_report(engine: Engine, campaign: Campaign, run_
 function mark_due(campaign: Campaign, record: CampaignRecord): void {
   const at = record.report?.at
   record.report = { attempted: false, ...(at !== undefined ? { at } : {}) }
+  mail_off(record)
   campaign.runs.write(record)
 }
 

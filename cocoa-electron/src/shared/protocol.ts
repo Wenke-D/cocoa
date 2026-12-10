@@ -134,3 +134,49 @@ export type OpenFolderResult =
 
 export type ReportResult =
   { ok: true; format: ReportFormat; text: string } | { ok: false; message: string }
+
+/** A job run's or a campaign run's mail to turn on or off (convention §7.8,
+ * §8.6). The entity id is the folder it lives in. */
+export interface MailSwitchTarget {
+  entity_id: string
+  run_id: string
+  on: boolean
+}
+
+/** Which run's mail to send by hand. */
+export interface SendMailTarget {
+  entity_id: string
+  run_id: string
+}
+
+/** Sent, or why not; a refusal and a failed send both answer with the reason. */
+export type MailResult = { ok: true } | { ok: false; message: string }
+
+/**
+ * What a person has set up for mail, as the settings pages show it. The API
+ * key never leaves the main process: the page learns only whether one is kept.
+ */
+export interface MailSettings {
+  key_set: boolean
+  /** The sender address, or `''` when none is set. */
+  from: string
+  /** Who each experiment's mails go to, by entity id; absent means nobody. */
+  recipients: Record<string, string[]>
+}
+
+/** The account to keep. `key` is the new API key, `''` to forget the kept
+ * one, or `null` to leave it as it is. */
+export interface MailAccount {
+  key: string | null
+  from: string
+}
+
+/** An experiment's recipients, as typed: addresses separated by commas,
+ * spaces or line ends. */
+export interface MailRecipients {
+  entity_id: string
+  text: string
+}
+
+export type MailSettingsResult =
+  { ok: true; settings: MailSettings } | { ok: false; message: string }

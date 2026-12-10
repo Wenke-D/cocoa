@@ -42,9 +42,10 @@ Commit `package-lock.json`.
 renders what the main process sends and asks for operations by name (§26). Node
 integration stays off and context isolation stays on: the page's entire
 vocabulary is what `src/preload/index.ts` puts on `window.cocoa` through
-`contextBridge`: twelve operations — `bootstrap`, `start_run`, `cancel`,
+`contextBridge`: seventeen operations — `bootstrap`, `start_run`, `cancel`,
 `delete_run`, `open_folder`, `report`, `rerun_report`, `lock_report`,
-`save_report`, `open_attachments`, `visualize`, `refresh_now` — and one event subscription, `on_events`. Nothing else
+`save_report`, `open_attachments`, `visualize`, `set_mail`, `send_mail`,
+`mail_settings`, `set_mail_account`, `set_mail_recipients`, `refresh_now` — and one event subscription, `on_events`. Nothing else
 crosses.
 
 **Templates are Jinja on both sides.** The engine renders an experiment's

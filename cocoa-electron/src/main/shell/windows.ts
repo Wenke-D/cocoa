@@ -14,6 +14,7 @@ import { message_of } from '../bridge/publish'
 import { OpenSet } from '../workspace/open_set'
 import { Workspace } from '../workspace/workspace'
 import { Session } from './session'
+import { app_mailer } from '../mail/app_mail'
 import { bounds_of, create_window, focus, load_page, send_to } from './window'
 import { default_window_state } from './window_state'
 import type { WindowState } from './window_state'
@@ -62,12 +63,16 @@ export function open_directory(directory: string): OpenOutcome {
     if (placement.kind !== 'free') {
       return { ok: true, workspace: placement.workspace, already: true }
     }
-    workspace = new Workspace(root, (events) => {
-      const win = window_of(workspace)
-      if (win !== undefined) {
-        send_to(win, events)
-      }
-    })
+    workspace = new Workspace(
+      root,
+      (events) => {
+        const win = window_of(workspace)
+        if (win !== undefined) {
+          send_to(win, events)
+        }
+      },
+      app_mailer
+    )
   } catch (error) {
     return { ok: false, message: message_of(error) }
   }

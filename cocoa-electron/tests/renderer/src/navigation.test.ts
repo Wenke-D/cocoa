@@ -38,6 +38,7 @@ describe('the views', () => {
         report_locked: false,
         attachments: 0,
         visualizable: false,
+        mail: null,
         deploy: null,
         error: null
       }

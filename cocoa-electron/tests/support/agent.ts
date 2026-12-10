@@ -28,7 +28,8 @@ export function world(): World {
       parameters: [
         { name: 'nodes', type: 'string', values: null, list: false, description: 'the nodes' },
         { name: 'gpu', type: 'string', values: null, list: false, description: 'the gpu' }
-      ]
+      ],
+      mailable: false
     },
     {
       id: CAMPAIGN_FOLDER,
@@ -39,7 +40,8 @@ export function world(): World {
       manifest: 'Valid',
       parameters: [
         { name: 'sweep', type: 'string', values: null, list: false, description: 'the sweep' }
-      ]
+      ],
+      mailable: true
     }
   ]
   base.job_runs = {
@@ -61,6 +63,7 @@ export function world(): World {
         report_locked: false,
         attachments: 0,
         visualizable: false,
+        mail: null,
         deploy: null,
         error: null
       },
@@ -81,6 +84,7 @@ export function world(): World {
         report_locked: false,
         attachments: 0,
         visualizable: false,
+        mail: null,
         deploy: null,
         error: null
       }
@@ -109,6 +113,15 @@ export function world(): World {
         report_locked: false,
         attachments: 0,
         visualizable: false,
+        mail: {
+          on: true,
+          switchable: false,
+          sendable: true,
+          sending: false,
+          sent_at: '2026-08-22T22:10:00.000+02:00',
+          sent_to: ['ada@example.org'],
+          error: null
+        },
         error: null
       }
     }
@@ -122,13 +135,15 @@ export function deps(
   start?: AgentDeps['start'],
   rerun?: AgentDeps['rerun_report'],
   cancel?: AgentDeps['cancel'],
-  lock?: AgentDeps['lock_report']
+  lock?: AgentDeps['lock_report'],
+  send_mail?: AgentDeps['send_mail']
 ): AgentDeps {
   return {
     current_world: world,
     start: start ?? (async () => ({ ok: true, run_id: '7' })),
     rerun_report: rerun ?? (() => ({ ok: true })),
     lock_report: lock ?? (() => ({ ok: true })),
+    send_mail: send_mail ?? (async () => ({ ok: true })),
     cancel: cancel ?? (async () => ({ ok: true }))
   }
 }
@@ -195,10 +210,14 @@ export async function ask(
   start?: AgentDeps['start'],
   rerun?: AgentDeps['rerun_report'],
   cancel?: AgentDeps['cancel'],
-  lock?: AgentDeps['lock_report']
+  lock?: AgentDeps['lock_report'],
+  send_mail?: AgentDeps['send_mail']
 ) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cocoa-ask-')))
-  const server = await serve(path.join(dir, 'cocoa.sock'), host(deps(start, rerun, cancel, lock)))
+  const server = await serve(
+    path.join(dir, 'cocoa.sock'),
+    host(deps(start, rerun, cancel, lock, send_mail))
+  )
   try {
     const answer = await request(
       path.join(dir, 'cocoa.sock'),

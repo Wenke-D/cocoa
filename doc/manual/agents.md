@@ -29,7 +29,7 @@ while a cocoa window is open**. An agent may open one (rule 2). A cocoa started 
 
   Its tools are `cocoa_help`, `cocoa_list_jobs`, `cocoa_list_campaigns`,
   `cocoa_job`, `cocoa_campaign`, `cocoa_start`, `cocoa_cancel`,
-  `cocoa_lock_report` and `cocoa_open`. `cocoa_open` opens a folder, and starts
+  `cocoa_lock_report`, `cocoa_send_mail` and `cocoa_open`. `cocoa_open` opens a folder, and starts
   cocoa when it is not running (rule 2). It starts `cocoa` from the `PATH`, or
   the app bundle on macOS. If cocoa is somewhere else, set `COCOA_APP` in the
   server's environment to the cocoa executable.
@@ -100,7 +100,15 @@ extension.
    its run is not deleted (`report_locked` on the run says so). Lock or unlock
    one only when the user asks. When something you were asked to do is
    refused because a report is locked, say so and leave the lock alone.
-8. **The windows are the user's.** There is no way to close one over the
+8. **Mail reaches people, so the user decides.** An experiment with a mail
+   script (`mailable` in `cocoa_list_jobs`) can mail a run's report to the
+   recipients the user set for it. Start a run with `mail: true` only when
+   the user asks for the result by mail; cocoa then sends it when the run
+   finishes and reports with nobody stepping in. Send a mail with
+   `cocoa_send_mail` only when the user asks. The mail account and the
+   recipients are the user's to set, in the window: when a mail is refused
+   because one is missing, say so.
+9. **The windows are the user's.** There is no way to close one over the
    socket. cocoa refuses a folder that contains an open one until the user
    closes that window: ask, naming the folder.
 

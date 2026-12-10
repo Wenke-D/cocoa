@@ -66,6 +66,27 @@ export interface Entity {
   manifest: ManifestState
   /** What a start must supply, in the order the form shows them (§17.3). */
   parameters: ParamSpec[]
+  /** Whether the experiment has a `[mail]` script: its runs' reports can be
+   * mailed (convention §7.8, §8.6). */
+  mailable: boolean
+}
+
+/** The mail that carries a run's report (convention §7.8, §8.6). */
+export interface RunMail {
+  /** Whether cocoa mails the run's first report when it lands. */
+  on: boolean
+  /** Whether `on` can be changed now: until the run has a report. */
+  switchable: boolean
+  /** Whether the mail can be sent by hand now: the run has a report, not
+   * `Generating`, and no mail of it is on its way. */
+  sendable: boolean
+  /** Whether the mail is being written or sent now. */
+  sending: boolean
+  /** When the last mail went out, and to whom; `null` and empty before any did. */
+  sent_at: string | null
+  sent_to: string[]
+  /** Why the last send failed. */
+  error: string | null
 }
 
 /** One run in a job's history. */
@@ -106,6 +127,8 @@ export interface JobRun {
   /** How the job was made ready before this run launched (convention §7.5,
    * §7.6); `null` for a run recorded before deploys existed. */
   deploy: RunDeploy | null
+  /** The run's mail; `null` when the job has no `[mail]` script. */
+  mail: RunMail | null
   /** Why the run is `Error`. */
   error: string | null
 }
@@ -163,6 +186,8 @@ export interface CampaignRun {
   /** Whether the campaign's `[visualize]` script can be opened on this run
    * now: it has one, and the run has a report (convention §8.4). */
   visualizable: boolean
+  /** The campaign run's mail; `null` when the campaign has no `[mail]` script. */
+  mail: RunMail | null
   error: string | null
 }
 

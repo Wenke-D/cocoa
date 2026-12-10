@@ -10,6 +10,7 @@ import type {
   JobRun,
   QueryHealth,
   ReportFile,
+  RunMail,
   ReportState,
   RunOrigin,
   RunStatus,
@@ -29,6 +30,9 @@ import type { CampaignRecord, RunRecord } from './record'
 import { report_path } from './report_paths'
 import { is_terminal } from './status'
 import { visualizable } from './visualize'
+import { mail_in_flight, mail_sendable, mail_switchable } from './mail'
+import type { Campaign } from './campaign/campaign'
+import type { Job } from './job/job'
 import type { Status } from './status'
 import type { ParamSpec } from '@shared/params'
 import { format_params } from '@shared/params'
@@ -128,13 +132,14 @@ function broken_entity(
     description: null,
     path: display_path(broken.path),
     manifest: { Invalid: { message: broken.manifest_error?.message ?? 'manifest error' } },
-    parameters: []
+    parameters: [],
+    mailable: false
   }
 }
 
 function entity_for(
   folder: string,
-  manifest: { name: string; description?: string },
+  manifest: { name: string; description?: string; mail: unknown },
   kind: 'Job' | 'Campaign',
   parameters: ParamSpec[]
 ): Entity {
@@ -145,7 +150,8 @@ function entity_for(
     description: manifest.description ?? null,
     path: display_path(folder),
     manifest: 'Valid',
-    parameters
+    parameters,
+    mailable: manifest.mail !== null
   }
 }
 
@@ -177,7 +183,25 @@ function job_run_of(engine: Engine, job_path: string, record: RunRecord, now_iso
             at: record.deploy.at ?? null,
             error: record.deploy.error ?? null
           },
+    mail: mail_of(engine, engine.job(job_path), record.run_id),
     error: record.error ?? null
+  }
+}
+
+/** A run's mail as its page shows it, or `null` when its experiment has no `[mail]` script. */
+function mail_of(engine: Engine, entity: Job | Campaign, run_id: number): RunMail | null {
+  if ((entity.manifest?.mail ?? null) === null) {
+    return null
+  }
+  const mail = entity.runs.find(run_id)?.mail
+  return {
+    on: mail?.on === true,
+    switchable: mail_switchable(entity, run_id),
+    sendable: mail_sendable(engine, entity, run_id),
+    sending: mail_in_flight(engine, entity, run_id),
+    sent_at: mail?.sent?.at ?? null,
+    sent_to: mail?.sent?.to ?? [],
+    error: mail?.error ?? null
   }
 }
 
@@ -251,6 +275,7 @@ function campaign_run_of(
     report_locked: record.report_locked === true,
     attachments: status === 'Analyzing' ? 0 : attachment_count(campaign_path, record.run_id),
     visualizable: visualizable(campaign, record.run_id),
+    mail: mail_of(engine, campaign, record.run_id),
     error: null
   }
 }

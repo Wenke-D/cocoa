@@ -12,3 +12,6 @@ description = "Which sweep to plan"
 
 [report]
 command     = "python3 report.py"
+
+[mail]
+command     = "python3 mail.py"

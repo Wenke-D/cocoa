@@ -210,6 +210,7 @@ fn the_mcp_binary_serves_the_socket_as_tools() {
         "cocoa_job",
         "cocoa_campaign",
         "cocoa_start",
+        "cocoa_send_mail",
         "cocoa_cancel",
     ] {
         assert!(names.contains(&expected), "{names:?} misses {expected}");

@@ -13,6 +13,7 @@ describe('reads', () => {
           { name: 'nodes', type: 'string', values: null, list: false, description: 'the nodes' },
           { name: 'gpu', type: 'string', values: null, list: false, description: 'the gpu' }
         ],
+        mailable: false,
         runs: 2,
         active: 1
       }

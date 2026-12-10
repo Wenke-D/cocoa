@@ -52,6 +52,26 @@ describe('start_run', () => {
     expect(cocoa.campaign(campaign).runs.all()).toHaveLength(1)
   })
 
+  it('turns the new run’s mail on when asked, where the experiment has a mail script', async () => {
+    const dir = temp_dir()
+    const plain = job_folder(dir, 'plain')
+    const mailed = job_folder(dir, 'mailed')
+    fs.appendFileSync(path.join(mailed, 'cocoa.toml'), '\n[mail]\ncommand = "./mail.sh"\n')
+    const cocoa = engine(dir)
+
+    const parameters = { size: '256', gpu: '0' }
+    expect(await start_run(cocoa, 'mailed', parameters, 'human', undefined, true)).toEqual({
+      ok: true,
+      run_id: '0'
+    })
+    // No mail script is no reason to refuse the start.
+    expect((await start_run(cocoa, 'plain', parameters, 'human', undefined, true)).ok).toBe(true)
+    await settle(cocoa)
+
+    expect(cocoa.job(mailed).runs.record(0).mail).toEqual({ on: true })
+    expect(cocoa.job(plain).runs.record(0).mail).toBeUndefined()
+  })
+
   it('refuses an unknown name without throwing', async () => {
     const cocoa = engine(temp_dir())
     expect(await start_run(cocoa, 'ghost', {})).toEqual({

@@ -19,10 +19,13 @@ import type {
   DeleteResult,
   LockReportResult,
   LockReportTarget,
+  MailResult,
+  MailSwitchTarget,
   RerunReportResult,
   RerunReportTarget,
   SaveReportResult,
   SaveReportTarget,
+  SendMailTarget,
   VisualizeResult,
   VisualizeTarget
 } from '@shared/protocol'
@@ -43,13 +46,18 @@ const MAX_REPORT_BYTES = 16 * 1024 * 1024
  *
  * `replaces`, for a job, names a campaign run's call the run takes the place
  * of (convention §8.5): the run then carries the campaign's origin instead.
+ *
+ * `mail` turns the new run's mail on (convention §7.8, §8.6), as the switch
+ * on its page would at once: the run is started either way, and a refusal of
+ * the mail alone is not a refusal of the start.
  */
 export async function start_run(
   engine: Engine,
   name: string,
   parameters: Record<string, unknown>,
   trigger: 'human' | 'agent' = 'human',
-  replaces?: ReplaceTarget
+  replaces?: ReplaceTarget,
+  mail = false
 ): Promise<StartResult> {
   try {
     const job = engine.find_job_by_name(name)
@@ -90,7 +98,46 @@ export async function start_run(
     } else {
       return { ok: false, message: `no experiment named \`${name}\` in the open folder` }
     }
+    if (mail) {
+      try {
+        engine.set_mail((job ?? campaign)?.path ?? '', run_id, true)
+      } catch {
+        // The run's page shows the switch off, which is the truth.
+      }
+    }
     return { ok: true, run_id: String(run_id) }
+  } catch (error) {
+    return { ok: false, message: (error as Error).message }
+  }
+}
+
+/**
+ * Turns a run's mail on or off (convention §7.8, §8.6). Synchronous: the
+ * record carries the switch, and the world says so on the next publish.
+ */
+export function set_mail(engine: Engine, target: MailSwitchTarget): MailResult {
+  try {
+    if (!/^\d+$/.test(target.run_id)) {
+      return { ok: false, message: `\`${target.run_id}\` is not a run id` }
+    }
+    engine.set_mail(target.entity_id, Number(target.run_id), target.on)
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, message: (error as Error).message }
+  }
+}
+
+/**
+ * Writes and sends a run's mail by hand (convention §7.8, §8.6). Answered
+ * once it was sent or was not; either way the run's record says the same.
+ */
+export async function send_mail(engine: Engine, target: SendMailTarget): Promise<MailResult> {
+  try {
+    if (!/^\d+$/.test(target.run_id)) {
+      return { ok: false, message: `\`${target.run_id}\` is not a run id` }
+    }
+    await engine.send_mail(target.entity_id, Number(target.run_id))
+    return { ok: true }
   } catch (error) {
     return { ok: false, message: (error as Error).message }
   }

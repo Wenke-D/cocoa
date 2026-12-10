@@ -22,6 +22,8 @@ The rules, in short — each is explained in the first document:
 - Never edit `runs/` or `report/`.
 - Cancel only a run the user named, or one you started; say which, and why.
 - Lock or unlock a report only when the user asks; a locked one is theirs.
+- Turn a run's mail on, or send one, only when the user asks; the recipients
+  and the mail account are theirs to set.
 - Ask the user to close a window when that is needed. You cannot.
 
 Live state — the experiments, their parameters, their runs — comes from cocoa

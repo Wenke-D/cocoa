@@ -31,3 +31,4 @@ answered.
 | §30 | [Run Independence](30-run-independence.md) |
 | §31 | [Error Handling](31-error-handling.md) |
 | §36 | [Accessibility and Usability](36-accessibility.md) |
+| §46 | [Settings Pages](46-settings-pages.md) |

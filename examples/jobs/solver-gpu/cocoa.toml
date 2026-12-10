@@ -35,3 +35,6 @@ command     = "./deploy.sh"
 
 [visualize]
 command     = "python3 visualize.py"
+
+[mail]
+command     = "python3 mail.py"

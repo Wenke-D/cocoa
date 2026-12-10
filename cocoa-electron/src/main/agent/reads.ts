@@ -2,7 +2,7 @@
 // responses carry file *locations* rather than file contents.
 
 import path from 'node:path'
-import type { CampaignRun, Entity, JobRun, ReportState, World } from '@shared/world'
+import type { CampaignRun, Entity, JobRun, ReportState, RunMail, World } from '@shared/world'
 import { campaign_run, job_run } from '@shared/world'
 import { is_active } from '@shared/run_status'
 import type { Maybe } from '@shared/maybe'
@@ -32,6 +32,7 @@ export function list_entities(world: World, kind: 'Job' | 'Campaign'): AgentResp
         folder: entity.id,
         manifest: entity.manifest,
         parameters: entity.parameters,
+        mailable: entity.mailable,
         runs: ids.length,
         active
       }
@@ -52,6 +53,13 @@ function report_location(folder: string, run_id: string, report: ReportState): M
 /** Where the report's attachments are, when it attached any. */
 function attachments_location(folder: string, run_id: string, attachments: number): string | null {
   return attachments > 0 ? attachment_dir(folder, run_id) : null
+}
+
+/** A run's mail as an agent reads it, or `null` when its experiment has no mail script. */
+function mail_of(mail: RunMail | null): object | null {
+  return mail === null
+    ? null
+    : { on: mail.on, sent_at: mail.sent_at, sent_to: mail.sent_to, error: mail.error }
 }
 
 function find_entity(world: World, name: string, kind: 'Job' | 'Campaign'): Entity | undefined {
@@ -91,6 +99,7 @@ export function job_detail(world: World, name: string): AgentResponse {
         report_running: run.report === 'Generating',
         report_error: run.report_error,
         report_locked: run.report_locked,
+        mail: mail_of(run.mail),
         deploy: run.deploy,
         location: {
           run_dir: run_dir,
@@ -137,6 +146,7 @@ export function campaign_detail(world: World, name: string): AgentResponse {
         error: run.error,
         report_running: run.report === 'Generating',
         report_locked: run.report_locked,
+        mail: mail_of(run.mail),
         calls: run.plan.steps.map((step) => ({
           call: step.index,
           job: name_of(step.job_id),

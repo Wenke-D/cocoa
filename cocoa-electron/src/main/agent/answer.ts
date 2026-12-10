@@ -6,8 +6,10 @@ import type {
   CancelTarget,
   LockReportResult,
   LockReportTarget,
+  MailResult,
   RerunReportResult,
   RerunReportTarget,
+  SendMailTarget,
   StartResult
 } from '@shared/protocol'
 import type { Maybe } from '@shared/maybe'
@@ -30,12 +32,17 @@ export interface AgentHost {
 export interface AgentDeps {
   /** The world the window is rendering from, as it last saw it. */
   current_world: () => World
-  /** Starts an experiment by name, stamped as the agent's (§43). */
-  start(name: string, parameters: Record<string, unknown>): Promise<StartResult>
+  /**
+   * Starts an experiment by name, stamped as the agent's (§43). `mail` turns
+   * the new run's mail on, as the Start page's switch does.
+   */
+  start(name: string, parameters: Record<string, unknown>, mail: boolean): Promise<StartResult>
   /** Regenerates a job run's or a campaign run's report: marks it due, as a click does. */
   rerun_report(target: RerunReportTarget): RerunReportResult
   /** Locks or unlocks a job run's or a campaign run's report, as its button does. */
   lock_report(target: LockReportTarget): LockReportResult
+  /** Sends a job run's or a campaign run's mail, as its Send button does. */
+  send_mail(target: SendMailTarget): Promise<MailResult>
   /** Cancels a job or campaign run, as the cancel modal's confirm does. */
   cancel(target: CancelTarget): Promise<CancelResult>
 }

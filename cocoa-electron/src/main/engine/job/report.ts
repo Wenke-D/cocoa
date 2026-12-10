@@ -6,7 +6,7 @@ import type { Engine } from '../engine'
 import { EngineError } from '../errors'
 import * as invoke from '../invoke'
 import type { Invocation } from '../invoke'
-import { apply_status, now_stamp, report_owed } from '../record'
+import { apply_status, mail_off, now_stamp, report_owed } from '../record'
 import type { RunRecord } from '../record'
 import { report_dir, report_on_disk } from '../report_paths'
 import { locked_refusal } from '../report_lock'
@@ -65,6 +65,7 @@ export function request_report(job: Job, run_id: number): void {
     // The last report's failure is not this one's; the outcome brings its own.
     delete record.error
   }
+  mail_off(record)
   job.runs.write(record)
 }
 

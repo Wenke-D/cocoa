@@ -18,10 +18,17 @@ import type {
   DeleteResult,
   LockReportResult,
   LockReportTarget,
+  MailAccount,
+  MailRecipients,
+  MailResult,
+  MailSettings,
+  MailSettingsResult,
+  MailSwitchTarget,
   RerunReportResult,
   RerunReportTarget,
   SaveReportResult,
   SaveReportTarget,
+  SendMailTarget,
   VisualizeResult,
   VisualizeTarget
 } from '@shared/protocol'
@@ -30,7 +37,12 @@ declare global {
   interface Window {
     cocoa: {
       bootstrap(): Promise<BootstrapPayload>
-      start_run(name: string, parameters: Params, replaces?: ReplaceTarget): Promise<StartResult>
+      start_run(
+        name: string,
+        parameters: Params,
+        replaces?: ReplaceTarget,
+        mail?: boolean
+      ): Promise<StartResult>
       cancel(target: CancelTarget): Promise<CancelResult>
       delete_run(target: DeleteTarget): Promise<DeleteResult>
       report(target: ReportTarget): Promise<ReportResult>
@@ -39,6 +51,11 @@ declare global {
       save_report(target: SaveReportTarget): Promise<SaveReportResult>
       open_attachments(target: AttachmentsTarget): Promise<OpenAttachmentsResult>
       visualize(target: VisualizeTarget): Promise<VisualizeResult>
+      set_mail(target: MailSwitchTarget): Promise<MailResult>
+      send_mail(target: SendMailTarget): Promise<MailResult>
+      mail_settings(): Promise<MailSettings>
+      set_mail_account(account: MailAccount): Promise<MailSettingsResult>
+      set_mail_recipients(recipients: MailRecipients): Promise<MailSettingsResult>
       open_folder(): Promise<OpenFolderResult>
       refresh_now(): Promise<void>
       on_events(callback: (events: CocoaEvent[]) => void): () => void

@@ -60,7 +60,9 @@ export function help(): AgentResponse {
       {
         method: 'GET',
         path: '/jobs',
-        answers: 'every Job in the window: name, folder, declared parameters, run tallies'
+        answers:
+          'every Job in the window: name, folder, declared parameters, whether its reports ' +
+          'can be mailed (mailable), run tallies'
       },
       { method: 'GET', path: '/campaigns', answers: 'every Campaign, in the same shape' },
       {
@@ -69,8 +71,9 @@ export function help(): AgentResponse {
         answers:
           'one Job and its runs, oldest first, each run with the locations to read directly ' +
           '(run_dir, record, report), whether its report is running (report_running) or ' +
-          'locked (report_locked), and why its report script failed on a FAILED run ' +
-          '(report_error)'
+          'locked (report_locked), why its report script failed on a FAILED run ' +
+          '(report_error), and its mail: {on, sent_at, sent_to, error}, or null for a Job ' +
+          'with no mail script'
       },
       {
         method: 'GET',
@@ -78,13 +81,13 @@ export function help(): AgentResponse {
         answers:
           'one Campaign and its runs, each with the calls it dispatched, its locations ' +
           '(run_dir, record, members, report), and whether its report is running ' +
-          '(report_running) or locked (report_locked). A call’s run_id is its current run; ' +
+          '(report_running) or locked (report_locked), and its mail as a Job run’s. A call’s run_id is its current run; ' +
           'attempts lists the earlier runs a person replaced, oldest first'
       },
       {
         method: 'POST',
         path: '/experiments/{name}/runs',
-        body: { parameters: { '<declared name>': '<value>' } },
+        body: { parameters: { '<declared name>': '<value>' }, mail: false },
         answers:
           'starts the Job or Campaign; 201 with {run_id}. Every declared parameter must be ' +
           'supplied, shaped as declared — GET /jobs/{name} lists them with type, values and ' +
@@ -97,7 +100,12 @@ export function help(): AgentResponse {
           'and nothing is recorded — start again once what it names is over. A start made ' +
           'while that Job is checking or deploying waits for it. The submission id and ' +
           'status advance in /jobs/{name} as the scripts answer; each run’s deploy says ' +
-          'what its check found.'
+          'what its check found. `mail: true` turns the run’s mail on, for an experiment ' +
+          'that is mailable: when the run finishes and its report lands with nobody stepping ' +
+          'in, cocoa mails the report to the recipients the user set for the experiment; the ' +
+          'answer then carries mail: true. Set it only when the user asks for the result by ' +
+          'mail. 400, and nothing started, for an experiment with no mail script. A ' +
+          'regenerate turns the switch off again.'
       },
       {
         method: 'POST',
@@ -129,6 +137,20 @@ export function help(): AgentResponse {
           'asking for the state it is already in changes nothing. 404 for an unknown ' +
           'experiment or run; 400 for a malformed body, a run with no report to lock, or one ' +
           'whose report is being generated.'
+      },
+      {
+        method: 'POST',
+        path: '/experiments/{name}/runs/{run_id}/mail',
+        answers:
+          'sends a Job run’s or a Campaign run’s mail now, as the run page’s Send does: runs ' +
+          'the experiment’s mail script and mails what it wrote to the recipients the user ' +
+          'set for the experiment, through the user’s mail account. It reaches people, so ' +
+          'send only when the user asks. 200 with {run_id, sent_to} once it has gone, which ' +
+          'may take a minute; 404 for an unknown experiment or run; 400 with the reason for ' +
+          'an experiment with no mail script, a run with no report or one being generated, ' +
+          'no mail account or no recipients in the user’s settings (the user sets those in ' +
+          'the window; this interface cannot), a mail script that failed, or the mail ' +
+          'service’s refusal. The run’s mail then says the same: sent_at and sent_to, or error.'
       },
       {
         method: 'POST',

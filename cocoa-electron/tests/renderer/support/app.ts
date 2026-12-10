@@ -24,7 +24,8 @@ export function entity(id: string, kind: 'Job' | 'Campaign' = 'Job'): Entity {
     description: null,
     path: `~/exp/${id}`,
     manifest: 'Valid',
-    parameters: []
+    parameters: [],
+    mailable: false
   }
 }
 
@@ -46,6 +47,7 @@ export function job_run(id: string, job_id: string, extra: Partial<JobRun> = {})
     report_locked: false,
     attachments: 0,
     visualizable: false,
+    mail: null,
     deploy: null,
     error: null,
     ...extra
@@ -81,6 +83,7 @@ export function campaign_run(
     report_locked: false,
     attachments: 0,
     visualizable: false,
+    mail: null,
     error: null
   }
 }

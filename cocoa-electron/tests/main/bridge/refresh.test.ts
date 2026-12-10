@@ -22,6 +22,7 @@ function empty_report(): RefreshReport {
     poll_errors: [],
     reports_run: 0,
     report_errors: [],
+    mail_errors: [],
     launch_errors: []
   }
 }

@@ -4,12 +4,15 @@ import type {
   AttachmentsTarget,
   LockReportResult,
   LockReportTarget,
+  MailResult,
+  MailSwitchTarget,
   OpenAttachmentsResult,
   OpenFolderResult,
   RerunReportResult,
   RerunReportTarget,
   SaveReportResult,
   SaveReportTarget,
+  SendMailTarget,
   VisualizeResult,
   VisualizeTarget
 } from '@shared/protocol'
@@ -117,6 +120,37 @@ export async function visualize(target: VisualizeTarget): Promise<void> {
   if (!result.ok) {
     notify(result.message, 'error')
   }
+}
+
+/**
+ * Turns a run's mail on or off (convention §7.8). The switch shows the new
+ * state once the world does, so success says nothing; a refusal is said.
+ */
+export async function set_mail(target: MailSwitchTarget): Promise<void> {
+  let result: MailResult
+  try {
+    result = await window.cocoa.set_mail(target)
+  } catch (error) {
+    result = { ok: false, message: (error as Error).message }
+  }
+  if (!result.ok) {
+    notify(result.message, 'error')
+  }
+}
+
+/**
+ * Sends a run's mail by hand (convention §7.8). The run's page says how it
+ * went either way; a send that worked is also said here, since nothing else
+ * on screen moves much.
+ */
+export async function send_mail(target: SendMailTarget): Promise<void> {
+  let result: MailResult
+  try {
+    result = await window.cocoa.send_mail(target)
+  } catch (error) {
+    result = { ok: false, message: (error as Error).message }
+  }
+  notify(result.ok ? 'Mail sent.' : result.message, result.ok ? 'info' : 'error')
 }
 
 /**

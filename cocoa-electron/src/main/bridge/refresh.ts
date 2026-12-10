@@ -91,7 +91,8 @@ export class Refresher {
       for (const error of [
         ...report.launch_errors,
         ...report.poll_errors,
-        ...report.report_errors
+        ...report.report_errors,
+        ...report.mail_errors
       ]) {
         log.error(error.message)
       }

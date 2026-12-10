@@ -15,6 +15,8 @@
   import Empty from './pages/Empty.svelte'
   import EntityOverview from './pages/EntityOverview.svelte'
   import StartRun from './pages/StartRun.svelte'
+  import Settings from './pages/Settings.svelte'
+  import EntitySettings from './pages/EntitySettings.svelte'
   import JobRunDetail from './pages/JobRunDetail.svelte'
   import CampaignRunDetail from './pages/CampaignRunDetail.svelte'
   import CampaignChildRunDetail from './pages/CampaignChildRunDetail.svelte'
@@ -103,6 +105,10 @@
             <EntityOverview entity_id={app.route.entity_id} />
           {:else if app.route.page === 'start'}
             <StartRun entity_id={app.route.entity_id} />
+          {:else if app.route.page === 'settings'}
+            <Settings />
+          {:else if app.route.page === 'entity_settings'}
+            <EntitySettings entity_id={app.route.entity_id} />
           {:else if app.route.page === 'job_run'}
             <JobRunDetail job_id={app.route.job_id} run_id={app.route.run_id} />
           {:else if app.route.page === 'campaign_run'}
