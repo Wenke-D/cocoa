@@ -3,9 +3,9 @@
 The workbench is built. What follows is the standing list, not a build order.
 
 **Working:** the engine port in full — manifests, templates, the job lifecycle,
-the poll protocol, auto and manual reports with ERROR healing — the manual
-re-run reachable from the run page and the agent socket — reports for failed
-runs beside their status, cancel from the window and the agent socket, campaign
+the poll protocol, a status for each step of a run and for its failure, auto
+and manual reports — the manual re-run reachable from the run page and the
+agent socket — cancel from the window and the agent socket, campaign
 plan and fan-out, derived campaign status, orphan detection, abandonment at close.
 Memory as the truth with write-through; records read once, manifests re-read
 each tick (§26.1); guarded writes, no queue (§26.2). Event-driven

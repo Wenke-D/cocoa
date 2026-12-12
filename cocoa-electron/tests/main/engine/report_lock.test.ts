@@ -39,7 +39,7 @@ describe('a job run’s report lock', () => {
     cocoa.set_report_lock(job, run_id, false)
     expect(cocoa.job(job).runs.record(run_id).report_locked).toBeUndefined()
     cocoa.request_report(job, run_id)
-    expect(cocoa.job(job).runs.record(run_id).status).toBe('ANALYZING')
+    expect(cocoa.job(job).runs.record(run_id).status).toBe('REPORTING')
   })
 
   it('needs a report to lock, and one that is not being written', async () => {

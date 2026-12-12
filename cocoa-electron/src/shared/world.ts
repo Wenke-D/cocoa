@@ -8,18 +8,31 @@ export type EntityKind = 'Job' | 'Campaign'
 
 export type ManifestState = 'Valid' | 'Missing' | { Invalid: { message: string } }
 
+/**
+ * A run's status, as it is shown (convention §9). A run is a sequence of
+ * steps, and each has the words it is under way in and the word it fails
+ * with: deploy, launch, the execution on the cluster (`Failed`), postprocess,
+ * report. A failed step ends the run. A campaign run reads the earliest step
+ * that failed in any of its members (convention §9.1).
+ */
 export type RunStatus =
   | 'Deploying'
+  | 'Deploy failed'
   | 'Starting'
+  | 'Launch failed'
   | 'Pending'
   | 'Running'
-  | 'Completed'
-  | 'Analyzing'
-  | 'Succeeded'
-  | 'Failed'
   | 'Cancelling'
+  | 'Completed'
+  | 'Failed'
   | 'Cancelled'
-  | 'Error'
+  | 'Postprocessing'
+  | 'Postprocess failed'
+  | 'Reporting'
+  | 'Report failed'
+  | 'Succeeded'
+  /** A campaign run only: a member's run cannot be found (convention §9.2). */
+  | 'Member missing'
 
 export type QueryHealth = 'Healthy' | 'Delayed' | { Unavailable: { message: string } }
 
@@ -111,13 +124,10 @@ export interface JobRun {
   /** Stamped on every rebuild, so it is left out of the run's identity. */
   last_successful_query: string
   report: ReportState
-  /** Why the report script failed on a `Failed` run, which keeps its status
-   * whatever the report does (convention §7.3.1). Elsewhere a failed report
-   * is the run's `Error`, and this is `null`. */
-  report_error: string | null
   /** Whether the report can be re-run by hand now, lock aside: the engine
-   * would take the run (convention §7.3.2), and its report is not already
-   * `Generating`. A locked report is refused until it is unlocked. */
+   * would take the run (convention §7.3.2), its report is not already
+   * `Generating`, and a job with a `[postprocess]` has data for it to read
+   * (convention §7.9). A locked report is refused until it is unlocked. */
   report_rerunnable: boolean
   /** The report is locked: it is not regenerated, and the run is not deleted
    * (convention §7.3.3). */
@@ -128,13 +138,37 @@ export interface JobRun {
   /** Whether the job's `[visualize]` script can be opened on this run now: it
    * has one, and the run has a report that is not `Generating` (§7.7). */
   visualizable: boolean
+  /** The run's postprocess and the data it left (convention §7.9); `null`
+   * when the job has no `[postprocess]` script. */
+  postprocess: RunPostprocess | null
   /** How the job was made ready before this run launched (convention §7.5,
    * §7.6); `null` for a run recorded before deploys existed. */
   deploy: RunDeploy | null
   /** The run's mail; `null` when the job has no `[mail]` script. */
   mail: RunMail | null
-  /** Why the run is `Error`. */
+  /** Why the run ended without success: what the step cocoa ran said — its
+   * deploy, launch, postprocess or report — or, for a `Failed` run, the
+   * reason its poll gave. `null` when nothing was said. */
   error: string | null
+}
+
+/** A run's postprocess, and the data in `runs/<id>/data/` (convention §7.9). */
+export interface RunPostprocess {
+  /** Whether the run is `Postprocessing`. Its report reads `Generating`
+   * meanwhile, and runs after it. */
+  running: boolean
+  /** When the last attempt ended; `null` before any has. */
+  at: string | null
+  /** Why the last attempt failed; `null` when it succeeded. The data an
+   * earlier attempt wrote stay usable. */
+  error: string | null
+  /** When the run's data were written; `null` while it has none. */
+  data_at: string | null
+  /** How many entries the data directory holds at its top; 0 without data. */
+  data_items: number
+  /** Whether the postprocess can be re-run by hand now, the report after it,
+   * lock aside: the same runs a report can be regenerated for. */
+  rerunnable: boolean
 }
 
 /** A run's record of its start's check, and the deploy a `STALE` one ran. */
@@ -184,7 +218,7 @@ export interface CampaignRun {
   members_rerunnable: boolean
   /** While the members' reports are regenerated before the campaign's
    * (convention §8.3): how many have landed, of how many; `null` otherwise.
-   * The run reads `Analyzing` and its report `Generating` meanwhile. */
+   * The run reads `Reporting` and its report `Generating` meanwhile. */
   members_regenerating: { done: number; total: number } | null
   /** The campaign's report is locked, as a job run's can be (convention §7.3.3). */
   report_locked: boolean

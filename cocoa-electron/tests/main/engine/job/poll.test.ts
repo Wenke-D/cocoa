@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cancel } from '../../../../src/main/bridge/operations'
-import { engine, poll_job, refresh_to_rest, settle } from '../../../support/engine'
+import { engine, poll_job, settle } from '../../../support/engine'
 import { failure } from '../../../support/failure'
 import { write_script, write } from '../../../support/files'
 import { job_folder } from '../../../support/fixtures'
@@ -67,8 +67,9 @@ describe('a cancel during a refresh', () => {
     // A poll that takes as long as a real one does.
     write_script(job, 'poll.sh', 'sleep 0.5\necho "COCOA_RETURN: RUNNING"\n')
 
+    // One tick only: a poll started after the cancel speaks for the run again (§7.4).
     const [, result] = await Promise.all([
-      refresh_to_rest(cocoa),
+      cocoa.refresh(true),
       cancel(cocoa, { kind: 'job_run', job_id: job, run_id: String(run_id) })
     ])
 

@@ -2,11 +2,13 @@
 
 import type {
   AttachmentsTarget,
+  DataTarget,
   LockReportResult,
   LockReportTarget,
   MailResult,
   MailSwitchTarget,
   OpenAttachmentsResult,
+  OpenDataResult,
   OpenFolderResult,
   RerunReportResult,
   RerunReportTarget,
@@ -37,7 +39,8 @@ export async function open_folder(): Promise<void> {
 
 /**
  * Regenerates a job run's or a campaign run's report by hand (convention
- * §7.3.2, §8.3). Accepted, the run
+ * §7.3.2, §8.3), with the postprocess first when the target asks for it
+ * (convention §7.9). Accepted, the run
  * already reads `Generating` — its events precede the answer — so success
  * says nothing more; a refusal is said, as an error. How the report itself
  * went arrives later, the way an automatic report's does: on the run, and
@@ -83,7 +86,7 @@ export async function save_report(target: SaveReportTarget): Promise<void> {
     result = { ok: false, cancelled: false, message: (error as Error).message }
   }
   if (result.ok) {
-    notify(`Report saved to ${result.path}.`)
+    notify(`Report saved to ${result.paths.join(' and ')}.`)
   } else if (!result.cancelled) {
     notify(result.message, 'error')
   }
@@ -97,6 +100,23 @@ export async function open_attachments(target: AttachmentsTarget): Promise<void>
   let result: OpenAttachmentsResult
   try {
     result = await window.cocoa.open_attachments(target)
+  } catch (error) {
+    result = { ok: false, message: (error as Error).message }
+  }
+  if (!result.ok) {
+    notify(result.message, 'error')
+  }
+}
+
+/**
+ * Opens a job run's postprocess data in the system file manager (convention
+ * §7.9). Opening says nothing; a refusal, or a file manager that would not
+ * open, is said.
+ */
+export async function open_data(target: DataTarget): Promise<void> {
+  let result: OpenDataResult
+  try {
+    result = await window.cocoa.open_data(target)
   } catch (error) {
     result = { ok: false, message: (error as Error).message }
   }

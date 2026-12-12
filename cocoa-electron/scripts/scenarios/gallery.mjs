@@ -79,9 +79,8 @@ export async function run({ page, shot, wait_text }) {
 
   await open(page, 'failing-solver')
   await page.locator('table.runs tbody tr').first().click()
+  // Its execution failed: the run ends there, with the reason and no report.
   await wait_text('Failed', 60_000)
-  // Plain text only, in place.
-  await page.locator('pre.text').waitFor({ timeout: 20_000 })
   await both(page, shot, 'job-run-failed')
 
   // HTML only: just the button.

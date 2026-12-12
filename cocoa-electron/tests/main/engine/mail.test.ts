@@ -5,8 +5,8 @@ import type { Engine } from '../../../src/main/engine/engine'
 import type { Mail, Mailer } from '../../../src/main/engine/mailer'
 import { build_world } from '../../../src/main/engine/world'
 import { engine, refresh_to_rest, settle } from '../../support/engine'
-import { read_text, write, write_script } from '../../support/files'
-import { campaign_folder, job_folder } from '../../support/fixtures'
+import { exists, read_text, write, write_script } from '../../support/files'
+import { campaign_folder, job_folder, postprocess_job_folder } from '../../support/fixtures'
 import { cleanup_temp_dirs, temp_dir } from '../../support/temp_dir'
 
 afterEach(cleanup_temp_dirs)
@@ -14,8 +14,8 @@ afterEach(cleanup_temp_dirs)
 const TO = ['ada@example.org']
 
 /**
- * Gives the folder a `[mail]` script that writes its arguments and the run's
- * outcome to `mailed`, then the mail `mail-text` holds (a good one without it).
+ * Gives the folder a `[mail]` script that writes its arguments to `mailed`,
+ * then the mail `mail-text` holds (a good one without it).
  */
 function with_mail(folder: string): void {
   fs.appendFileSync(path.join(folder, 'cocoa.toml'), '\n[mail]\ncommand = "./mail.sh"\n')
@@ -23,7 +23,7 @@ function with_mail(folder: string): void {
     folder,
     'mail.sh',
     [
-      'echo "$COCOA_RUN_STATUS $@" > mailed',
+      'echo "$@" > mailed',
       'out=""',
       'while [ $# -gt 0 ]; do case "$1" in --out) out="$2"; shift 2 ;; *) shift ;; esac; done',
       '[ -f mail-exit ] && { echo "no table to mail" >&2; exit 1; }',
@@ -91,7 +91,7 @@ describe('a run’s mail', () => {
     expect(report.mail_errors).toEqual([])
     expect(outbox.sent).toEqual([{ folder: job, mail: { subject: 'it ran', text: 'all good\n' } }])
     expect(read_text(job, 'mailed').trim()).toBe(
-      `COMPLETED --run ${run_id} --submission ${cocoa.job(job).runs.record(run_id).submission_id} ` +
+      `--run ${run_id} --submission ${cocoa.job(job).runs.record(run_id).submission_id} ` +
         `--report-dir report --attachment-dir runs/${run_id}/report/attachment ` +
         `--out runs/${run_id}/mail.txt`
     )
@@ -109,7 +109,59 @@ describe('a run’s mail', () => {
     expect(outbox.sent).toHaveLength(1)
   })
 
-  it('carries a failed run’s report, and tells the script the run failed', async () => {
+  it('follows a postprocess and its report once, and no regenerate of either sends another', async () => {
+    const dir = temp_dir()
+    const job = postprocess_job_folder(dir, 'reduced')
+    with_mail(job)
+    const outbox = new Outbox()
+    const cocoa = engine(dir, undefined, outbox)
+    const run_id = await started_run(cocoa, job)
+    cocoa.set_mail(job, run_id, true)
+    write(job, 'poll-state', 'COMPLETED')
+    const report = await refresh_to_rest(cocoa)
+
+    expect(report.postprocesses_run).toBe(1)
+    expect(report.mail_errors).toEqual([])
+    expect(outbox.sent).toHaveLength(1)
+    // The mail script reads the same data as the report (§7.9).
+    expect(read_text(job, 'mailed').trim()).toBe(
+      `--run ${run_id} --submission ${cocoa.job(job).runs.record(run_id).submission_id} ` +
+        `--report-dir report --attachment-dir runs/${run_id}/report/attachment ` +
+        `--data-dir runs/${run_id}/data --out runs/${run_id}/mail.txt`
+    )
+
+    cocoa.request_report(job, run_id, true)
+    const again = await refresh_to_rest(cocoa)
+    expect(again.postprocesses_run).toBe(1)
+    expect(again.reports_run).toBe(1)
+    expect(outbox.sent).toHaveLength(1)
+  })
+
+  it('is switched off by a regenerate that asks for the postprocess, as by any other', async () => {
+    const dir = temp_dir()
+    const job = postprocess_job_folder(dir, 'reduced')
+    with_mail(job)
+    const outbox = new Outbox()
+    const cocoa = engine(dir, undefined, outbox)
+    const run_id = await started_run(cocoa, job)
+    write(job, 'postprocess-state', 'fail')
+    cocoa.set_mail(job, run_id, true)
+    write(job, 'poll-state', 'COMPLETED')
+    await refresh_to_rest(cocoa)
+    expect(cocoa.job(job).runs.record(run_id).status).toBe('POSTPROCESS_FAILED')
+    expect(outbox.sent).toEqual([])
+    expect(mail_of(cocoa, job, run_id)?.on).toBe(true)
+
+    // The first report that lands comes from a regenerate: it is not mailed unasked.
+    fs.rmSync(path.join(job, 'postprocess-state'))
+    cocoa.request_report(job, run_id, true)
+    expect(mail_of(cocoa, job, run_id)?.on).toBe(false)
+    await refresh_to_rest(cocoa)
+    expect(cocoa.job(job).runs.record(run_id).status).toBe('SUCCEEDED')
+    expect(outbox.sent).toEqual([])
+  })
+
+  it('is not sent for a run whose execution failed: it has no report to carry', async () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'solver')
     with_mail(job)
@@ -120,8 +172,11 @@ describe('a run’s mail', () => {
     write(job, 'poll-state', 'FAILED node fell over')
     await refresh_to_rest(cocoa)
 
-    expect(outbox.sent).toHaveLength(1)
-    expect(read_text(job, 'mailed')).toMatch(/^FAILED --run /)
+    expect(cocoa.job(job).runs.record(run_id).status).toBe('FAILED')
+    expect(outbox.sent).toEqual([])
+    expect(exists(job, 'mailed')).toBe(false)
+    expect(mail_of(cocoa, job, run_id)).toMatchObject({ sendable: false, sent_at: null })
+    await expect(cocoa.send_mail(job, run_id)).rejects.toThrow()
   })
 
   it('is not sent with the switch off, nor for a run without a report', async () => {

@@ -43,17 +43,17 @@ pub(crate) fn tools() -> Value {
         },
         {
             "name": "cocoa_job",
-            "description": "One Job and its runs, oldest first. Each run carries file locations (run_dir, record, report, attachments) to read directly from disk.",
+            "description": "One Job and its runs, oldest first. Each run carries file locations (run_dir, record, report, attachments, data) to read directly from disk. For a Job with a postprocess script, `data` is the directory of the run's postprocess data (null while it has none), `postprocess` says how the last postprocess went. A run's `status` names the step it is at or the step that ended it: Deploying or Deploy failed, Starting or Launch failed, Pending/Running/Cancelling then Completed, Failed or Cancelled, Postprocessing or Postprocess failed, Reporting or Report failed, Succeeded. A failed step ends the run. `Failed` means the experiment's execution failed, so the run has no postprocess, report or mail, and `error` has the reason its poll gave; every other `… failed` is a step cocoa ran, with the diagnostic in `error`.",
             "inputSchema": by_name,
         },
         {
             "name": "cocoa_campaign",
-            "description": "One Campaign and its runs, each with the calls it dispatched and its file locations.",
+            "description": "One Campaign and its runs, each with the calls it dispatched and its file locations. A Campaign run's `status` is derived from its members: once all have ended it names the first step, in a run's order of steps, that failed in any of them (`Failed` only when a member's execution failed), else Cancelled, else its own report's step. `Member missing` means a member's run cannot be found. Read each call's own status with cocoa_job.",
             "inputSchema": by_name,
         },
         {
             "name": "cocoa_start",
-            "description": "Start a Job or Campaign by name. Every declared parameter must be supplied, shaped as declared (cocoa_job lists them with type, values and description). Every start runs the Job's check first: the run appears STARTING at once, or DEPLOYING while a stale Job is deployed first; a check that answers CONFLICT refuses the start with its reason and records nothing. Returns the run id; the run advances as its scripts answer. `mail: true` turns the run's mail on, for an experiment that cocoa_list_jobs or cocoa_list_campaigns shows as `mailable`: when the run finishes and its report lands with nobody stepping in, cocoa mails the report to the recipients the user set for the experiment. Set it only when the user asks for the result by mail. Refused, and nothing started, for an experiment with no mail script.",
+            "description": "Start a Job or Campaign by name. Every declared parameter must be supplied, shaped as declared (cocoa_job lists them with type, values and description). Every start runs the Job's check first: the run appears Starting at once, or Deploying while a stale Job is deployed first; a check that answers CONFLICT refuses the start with its reason and records nothing. Returns the run id; the run advances as its scripts answer. `mail: true` turns the run's mail on, for an experiment that cocoa_list_jobs or cocoa_list_campaigns shows as `mailable`: when the run finishes and its report lands with nobody stepping in, cocoa mails the report to the recipients the user set for the experiment. Set it only when the user asks for the result by mail. Refused, and nothing started, for an experiment with no mail script.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -108,6 +108,20 @@ pub(crate) fn tools() -> Value {
                     "locked": { "type": "boolean", "description": "true to lock the report, false to unlock it." },
                 },
                 "required": ["experiment", "run_id", "locked"],
+            },
+        },
+        {
+            "name": "cocoa_regenerate_report",
+            "description": "Regenerate a Job run's or a Campaign run's report, as the report row's Regenerate button does: cocoa runs the report script again and overwrites the report. The run's work on the cluster does not run again. It needs a Job run that is Succeeded, Report failed or Postprocess failed, or a Campaign run whose own report has run; cocoa refuses a locked report and one already running. cocoa answers at once, before the report is done: read cocoa_job or cocoa_campaign until the run's `report_running` is false, then read its `status` and `error`. For a Job with a postprocess script, the default runs the report alone on the data the run has, and is refused when the run has none; `postprocess: true` runs the postprocess first, which can take an hour and reaches the cluster, so pass it only when the user asked for new postprocessing, the postprocess script changed, or cocoa refused the report alone for want of data. For a Campaign run, `members: true` regenerates every member's report first, then the Campaign's; with `postprocess: true` too, each member that has a postprocess script runs it first. Regenerating empties the run's attachments and turns its automatic mail off.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "experiment": { "type": "string", "description": "The Job's or Campaign's name." },
+                    "run_id": { "type": "string", "description": "The run's id, as cocoa_job or cocoa_campaign lists it (ids are per experiment)." },
+                    "postprocess": { "type": "boolean", "description": "true to run the postprocess before the report. Default: false, the report alone." },
+                    "members": { "type": "boolean", "description": "For a Campaign run: true to regenerate every member's report before the Campaign's. Default: false." },
+                },
+                "required": ["experiment", "run_id"],
             },
         },
     ])
@@ -209,6 +223,33 @@ pub(crate) fn call_tool(name: &str, arguments: &Value) -> Result<Value, (i64, St
                     percent_encode(run_id)
                 ),
                 Some(json!({ "locked": locked }).to_string()),
+            )
+        }
+        "cocoa_regenerate_report" => {
+            let experiment = arguments.get("experiment").and_then(Value::as_str).ok_or((
+                -32602,
+                "cocoa_regenerate_report needs `experiment`".to_owned(),
+            ))?;
+            let run_id = arguments
+                .get("run_id")
+                .and_then(Value::as_str)
+                .ok_or((-32602, "cocoa_regenerate_report needs `run_id`".to_owned()))?;
+            let postprocess = arguments
+                .get("postprocess")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let members = arguments
+                .get("members")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            http(
+                "POST",
+                &format!(
+                    "/experiments/{}/runs/{}/report",
+                    percent_encode(experiment),
+                    percent_encode(run_id)
+                ),
+                Some(json!({ "members": members, "postprocess": postprocess }).to_string()),
             )
         }
         other => return Err((-32602, format!("no such tool: {other}"))),

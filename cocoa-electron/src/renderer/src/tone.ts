@@ -1,6 +1,7 @@
 // What colours a run's status, or a piece of news: the one reading the status
 // dot and the journal both draw in (§23).
 
+import { is_failure } from '@shared/run_status'
 import type { RunStatus } from '@shared/world'
 
 /** What something means, which is what colours it: good news, bad, a warning, or just news. */
@@ -11,7 +12,7 @@ export function tone_of(status: RunStatus): Tone {
   if (status === 'Succeeded') {
     return 'good'
   }
-  if (status === 'Failed' || status === 'Error') {
+  if (is_failure(status)) {
     return 'bad'
   }
   if (status === 'Cancelled') {

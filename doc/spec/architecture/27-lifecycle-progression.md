@@ -3,23 +3,38 @@
 ## 27.1 Job Start
 
 ```text
-Starting → Running → Completed → Analyzing → Succeeded
+Starting → Running → Completed → Reporting → Succeeded
 ```
 
 `Starting` means the launch script was spawned, not that it answered (§3). The
 refresh tick harvests the submission id. The poll script's reported word drives
-the rest; `Completed` and `Analyzing` are the report's half (§10.2).
+the execution. `Completed` and `Reporting` are the report's half (§10.2).
 
-Also reachable:
+A run is a sequence of steps, and a step that fails ends the run (convention
+§9). Also reachable:
 
 ```text
-Running → Failed          (its report runs after, beside the status)
+Deploying → Deploy failed      (the deploy script failed; nothing was launched)
+Starting → Launch failed       (the launch script failed, or its answer was lost)
+Running → Failed               (the execution failed; no later step runs)
 Running → Cancelling → Cancelled
-anywhere → Error          (cocoa could not carry out its own side)
+Reporting → Report failed      (the report script failed)
 ```
 
-`Failed` is terminal the moment poll says it, and stays so: the report a failed
-run gets is recorded beside its status and never moves it (convention §7.3.1).
+`Failed` is terminal the moment poll says it. cocoa runs no postprocess, no
+report and no mail for such a run (convention §7.3.1).
+
+A job that declares `[postprocess]` has one more step between the execution
+and the report (convention §7.9).
+
+```text
+Completed → Postprocessing → Reporting → Succeeded
+Postprocessing → Postprocess failed   (no report runs)
+```
+
+A request to regenerate moves a run from `Succeeded`, `Report failed` or
+`Postprocess failed` to `Postprocessing` or `Reporting` again (convention
+§7.3.2).
 
 ## 27.2 Campaign Start
 
@@ -55,45 +70,59 @@ its children, not stored independently of them.
 
 ## 27.3 The Refresh Tick
 
-One clock drives everything: `REFRESH_INTERVAL_MS = 3000` in
-`src/main/bridge/refresh.ts`. On each tick the engine collects the finished
-deploys and launches and reads the manifests again. It then starts the polls
-and the reports that are due. Last, the main process builds the world again
-and publishes the difference.
+Each workspace has a three-second refresh timer (`REFRESH_INTERVAL_MS` in
+`src/main/bridge/refresh.ts`). The timer controls how often cocoa attempts
+a refresh. The interval between polls of a particular run depends on script
+duration and available capacity.
 
-A tick waits for no script. A launch and a deploy are spawned by a start and
-collected by a later tick (§27.1). A tick starts a poll, a report or a mail
-script and does not wait for it either. Each of these scripts can take as long
-as its timeout (convention §6), and a tick that waited would publish nothing
-during that time. When the script ends, its result goes to the record of the
-run, and the next tick publishes it. The tick that starts the report of a
-`COMPLETED` run sets the run to `ANALYZING` and publishes that status itself.
+On each refresh, the engine collects completed deployments and launches,
+rescans the workspace and reloads manifests. It then schedules polls,
+postprocesses and reports, in that order. The main process publishes changes
+to the renderer (§26.3).
 
-- **Polls.** At most `poll_limit` (4) polls execute at the same time. This
-  limit bounds the connections that cocoa holds to a cluster, for any number
-  of runs. Each tick starts polls into the free places. The run whose last
-  poll ended longest ago goes first, and a run that was never polled goes
-  before all others. A run has at most one poll in flight. With four active
-  runs or fewer, each run is thus polled on every tick. With more runs, the
-  places go round and each run waits more ticks between two polls. After a
-  poll reports `COMPLETED`, the engine does not poll the run again, because a
-  later answer would replace `ANALYZING`. A failed poll stays among the
-  failures that each tick tells of, until a later poll of that run succeeds
-  (§26.4).
-- **Reports.** A report starts on the first tick after it becomes due. At most
-  `report_limit` (4) reports execute at the same time. The mail that follows a
-  report keeps the place of that report. A run that waits for a free place
-  stays `COMPLETED`.
+### Automatic and manual refresh
 
-These two limits are constants in `src/main/engine/config.ts`.
+The bridge skips a timer tick if a refresh is already in progress.
+During an automatic refresh, the engine starts polls, postprocesses and
+reports in the background and publishes the current state without waiting
+for them.
+As scripts finish, the engine updates the corresponding run records.
+The next refresh publishes those changes.
 
-A tick that finds a pass under way is dropped. The status bar's refresh queues
-behind it instead, one at a time: a second one while it is pending is ignored,
-and the button is held down until the answer so that never happens by hand.
-That refresh starts polls as a tick does, and then waits for the answers of
-the polls in flight. The clock's ticks are dropped during that wait, which is
-at most the timeout of a poll.
+When the Human selects **Refresh now**, the bridge waits for any current
+refresh to finish. The engine schedules one batch of polls, then waits for
+all polls in progress, including those started earlier, before scheduling
+postprocesses and reports. Runs that did not fit in the batch remain eligible for a later
+refresh. The bridge ignores additional manual requests while one is
+queued or running.
 
-There is no filesystem watcher (§4.3) and no per-run timer. Duration fields tick
-in the renderer off a clock of its own; they are display, and they must not
-cause a request.
+### Poll, postprocess and report scheduling
+
+Each workspace has three independent concurrency limits. The defaults are
+defined in `src/main/engine/config.ts`.
+
+- **Polls** (`poll_limit`, default 4). The engine skips runs with a poll
+  in progress. It gives priority to runs it has never polled, then to the
+  run whose previous poll finished earliest. A poll that spans several
+  ticks occupies one slot throughout. Polling stops at `COMPLETED` or a
+  terminal status (convention §9).
+- **Reports** (`report_limit`, default 4). Job and campaign reports share
+  this limit. The engine schedules job reports first, then campaign reports
+  with any remaining capacity. If cocoa sends mail after a report, the
+  same slot remains occupied until the mail operation finishes.
+- **Postprocesses** (`postprocess_limit`, default 2). A postprocess can run
+  for an hour or longer (`postprocess_timeout`, default 3600 s), so it has
+  its own limit and occupies no report slot. A run with a pending
+  postprocess is not eligible for a report. When the postprocess ends, a
+  later refresh starts the run's report. A postprocess in progress does
+  not delay polls or the reports of other runs.
+
+When all slots of a kind are occupied, the pending postprocesses or reports
+wait for a later refresh. A job that has just reached `COMPLETED` moves to
+`POSTPROCESSING` or `REPORTING` when that step starts. A job awaiting
+regeneration is already `POSTPROCESSING` or `REPORTING`, and a campaign
+awaiting its report is already `REPORTING` (convention §7.3 and §8.3).
+
+The renderer updates elapsed times locally. These display updates do not
+trigger a refresh. The engine uses neither a filesystem watcher (§4.3)
+nor per-run timers.

@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   attachments_location,
   cancel,
+  data_location,
   lock_report,
   read_report,
   rerun_report,
@@ -17,9 +18,15 @@ import {
   visualize
 } from '../../../src/main/bridge/operations'
 import { attachment_dir } from '../../../src/main/engine/attachments'
+import { data_dir } from '../../../src/main/engine/data_dir'
 import { engine, poll_job, refresh_to_rest, settle } from '../../support/engine'
 import { write, write_script } from '../../support/files'
-import { campaign_folder, job_folder } from '../../support/fixtures'
+import {
+  campaign_folder,
+  job_folder,
+  postprocess_job_folder,
+  postprocesses
+} from '../../support/fixtures'
 import { cleanup_temp_dirs, temp_dir } from '../../support/temp_dir'
 
 afterEach(cleanup_temp_dirs)
@@ -112,7 +119,7 @@ describe('delete', () => {
 
     write(job, 'poll-state', 'COMPLETED')
     await poll_job(cocoa, job)
-    await cocoa.report_run(job, run_id, 'auto')
+    await cocoa.report_run(job, run_id)
     expect(delete_run(cocoa, { kind: 'job_run', job_id: job, run_id: String(run_id) })).toEqual({
       ok: true
     })
@@ -167,7 +174,7 @@ describe('cancel', () => {
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
     await poll_job(cocoa, job)
-    await cocoa.report_run(job, run_id, 'auto')
+    await cocoa.report_run(job, run_id)
 
     const result = await cancel(cocoa, { kind: 'job_run', job_id: job, run_id: String(run_id) })
     expect(result.ok).toBe(false)
@@ -232,7 +239,7 @@ describe('cancel', () => {
     await settle(cocoa)
     write(done, 'poll-state', 'COMPLETED')
     await poll_job(cocoa, done)
-    await cocoa.report_run(done, start.members[0].run_id, 'auto')
+    await cocoa.report_run(done, start.members[0].run_id)
     write(busy, 'poll-state', 'RUNNING')
     await poll_job(cocoa, busy)
 
@@ -307,10 +314,10 @@ describe('rerun_report', () => {
       message: `run ${run_id} (STARTING) cannot be reported`
     })
 
-    write(job, 'poll-state', 'FAILED')
+    write(job, 'poll-state', 'COMPLETED')
     await refresh_to_rest(cocoa)
     expect(rerun_report(cocoa, target)).toEqual({ ok: true })
-    expect(cocoa.job(job).runs.record(run_id).report).toEqual({ attempted: false })
+    expect(cocoa.job(job).runs.record(run_id).status).toBe('REPORTING')
     expect(rerun_report(cocoa, target)).toEqual({
       ok: false,
       message: `the report of run ${run_id} is already running`
@@ -322,6 +329,16 @@ describe('rerun_report', () => {
     expect(rerun_report(cocoa, { ...target, members: true })).toEqual({
       ok: false,
       message: `${job} is a job, not a campaign`
+    })
+
+    // A run whose execution failed has nothing to report (§9).
+    write(job, 'poll-state', 'FAILED')
+    const failed = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    await settle(cocoa)
+    await refresh_to_rest(cocoa)
+    expect(rerun_report(cocoa, { entity_id: job, run_id: String(failed) })).toEqual({
+      ok: false,
+      message: `run ${failed} (FAILED) cannot be reported`
     })
   })
 
@@ -338,7 +355,7 @@ describe('rerun_report', () => {
 
     const target = { entity_id: campaign, run_id: String(start.run_id), members: true }
     expect(rerun_report(cocoa, target)).toEqual({ ok: true })
-    expect(cocoa.job(job).runs.record(start.members[0].run_id).status).toBe('ANALYZING')
+    expect(cocoa.job(job).runs.record(start.members[0].run_id).status).toBe('REPORTING')
     expect(rerun_report(cocoa, target)).toEqual({
       ok: false,
       message: `the report of campaign run ${start.run_id} is already running`
@@ -377,6 +394,77 @@ describe('lock_report', () => {
   })
 })
 
+describe('rerun_report with a postprocess', () => {
+  it('runs the postprocess only when the target asks for it, and passes each refusal on', async () => {
+    const dir = temp_dir()
+    const job = postprocess_job_folder(dir, 'reduced')
+    const plain = job_folder(dir, 'plain')
+    const campaign = campaign_folder(dir, 'nightly', ['plain'])
+    const cocoa = engine(dir)
+    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
+    await settle(cocoa)
+    write(job, 'poll-state', 'COMPLETED')
+    write(plain, 'poll-state', 'COMPLETED')
+    await refresh_to_rest(cocoa)
+    await refresh_to_rest(cocoa)
+    const target = { entity_id: job, run_id: String(run_id) }
+
+    expect(rerun_report(cocoa, target)).toEqual({ ok: true })
+    expect((await refresh_to_rest(cocoa)).postprocesses_run).toBe(0)
+    expect(rerun_report(cocoa, { ...target, postprocess: false })).toEqual({ ok: true })
+    expect((await refresh_to_rest(cocoa)).postprocesses_run).toBe(0)
+    expect(rerun_report(cocoa, { ...target, postprocess: true })).toEqual({ ok: true })
+    expect((await refresh_to_rest(cocoa)).postprocesses_run).toBe(1)
+    expect(postprocesses(job)).toHaveLength(2)
+
+    expect(rerun_report(cocoa, { entity_id: plain, run_id: '0', postprocess: true })).toEqual({
+      ok: false,
+      message: '`plain` has no postprocess script'
+    })
+    const campaign_run = { entity_id: campaign, run_id: String(start.run_id), postprocess: true }
+    expect(rerun_report(cocoa, campaign_run)).toEqual({
+      ok: false,
+      message: "a campaign has no postprocess of its own; ask for its members' with their reports"
+    })
+    expect(rerun_report(cocoa, { ...campaign_run, members: true })).toEqual({
+      ok: false,
+      message: `no member of campaign run ${start.run_id} has a postprocess script`
+    })
+
+    fs.rmSync(data_dir(job, run_id), { recursive: true })
+    expect(rerun_report(cocoa, target)).toEqual({
+      ok: false,
+      message: `run ${run_id} has no postprocess data; regenerate it with its postprocess`
+    })
+  })
+})
+
+describe('data_location', () => {
+  it('answers the directory of a run that has postprocess data, and refuses the rest', async () => {
+    const dir = temp_dir()
+    const job = postprocess_job_folder(dir, 'reduced')
+    const cocoa = engine(dir)
+    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    await settle(cocoa)
+    const target = { entity_id: job, run_id: String(run_id) }
+    expect(data_location(cocoa, target)).toEqual({
+      ok: false,
+      message: `run ${run_id} has no postprocess data`
+    })
+
+    write(job, 'poll-state', 'COMPLETED')
+    await refresh_to_rest(cocoa)
+    expect(data_location(cocoa, target)).toEqual({ ok: true, dir: data_dir(job, run_id) })
+
+    expect(data_location(cocoa, { ...target, run_id: '../0' })).toEqual({
+      ok: false,
+      message: '`../0` is not a run id'
+    })
+    expect(data_location(cocoa, { ...target, entity_id: '/etc' }).ok).toBe(false)
+  })
+})
+
 describe('save_report', () => {
   it('saves a reported run’s copy, and answers every refusal', async () => {
     const dir = temp_dir()
@@ -395,11 +483,33 @@ describe('save_report', () => {
 
     write(job, 'poll-state', 'COMPLETED')
     await refresh_to_rest(cocoa)
-    expect(save_report(cocoa, target, destination)).toEqual({ ok: true, path: destination })
-    expect(fs.existsSync(path.join(destination, 'report', `${run_id}.txt`))).toBe(true)
+    expect(save_report(cocoa, target, destination)).toEqual({
+      ok: true,
+      paths: [`${destination}.txt`]
+    })
+    expect(fs.existsSync(`${destination}.txt`)).toBe(true)
 
     expect(save_report(cocoa, { entity_id: job, run_id: '../0' }, destination).ok).toBe(false)
     expect(save_report(cocoa, { entity_id: '/nowhere', run_id: '0' }, destination).ok).toBe(false)
+  })
+
+  it('leaves a run’s attachments and postprocess data where they are (§11.1)', async () => {
+    const dir = temp_dir()
+    const job = postprocess_job_folder(dir, 'reduced')
+    const cocoa = engine(dir)
+    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    await settle(cocoa)
+    write(job, 'poll-state', 'COMPLETED')
+    await refresh_to_rest(cocoa)
+    const kept = temp_dir()
+    const destination = path.join(kept, 'copy')
+
+    expect(save_report(cocoa, { entity_id: job, run_id: String(run_id) }, destination)).toEqual({
+      ok: true,
+      paths: [`${destination}.txt`]
+    })
+    expect(fs.readdirSync(kept)).toEqual(['copy.txt'])
+    expect(fs.existsSync(path.join(data_dir(job, run_id), 'residuals.csv'))).toBe(true)
   })
 })
 
@@ -413,7 +523,7 @@ describe('read_report', () => {
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
     await poll_job(cocoa, job)
-    await cocoa.report_run(job, run_id, 'auto')
+    await cocoa.report_run(job, run_id)
     return [job, cocoa, run_id]
   }
 

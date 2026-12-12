@@ -17,7 +17,7 @@ import { campaign_status } from './campaign/status'
 import type { CampaignStatusView } from './campaign/status'
 import { DEFAULT_CONFIG } from './config'
 import type { Config } from './config'
-import type { EngineError } from './errors'
+import { EngineError } from './errors'
 import { visualize } from './visualize'
 import { mail_due, send_mail, set_mail } from './mail'
 import { NO_MAILER } from './mailer'
@@ -30,9 +30,9 @@ import type { Campaign } from './campaign/campaign'
 import type { Job } from './job/job'
 import { cancel_run } from './job/cancel'
 import { poll_run } from './job/poll'
+import { postprocess_run } from './job/postprocess'
 import type { PollAnswer } from './job/poll'
 import { report_in_flight, report_run, request_report } from './job/report'
-import type { ReportMode } from './job/report'
 import { start_job } from './job/start'
 import { Memory } from './memory'
 import { Polls } from './polls'
@@ -67,11 +67,13 @@ export class Engine extends Memory {
   readonly replacing = new Set<string>()
   /** The polls the tick has started and does not wait for (§7.2). */
   readonly polls: Polls
+  /** The postprocesses the tick has started and does not wait for (§7.9). */
+  readonly postprocessing = new Underway()
   /** The reports the tick has started and does not wait for, each with the mail that follows it. */
   readonly reporting = new Underway()
   /** What has landed since the last tick answered; the next one takes it. */
   findings: RefreshReport = no_findings()
-  /** Aborted by `close`: kills the poll, report and mail scripts still running. */
+  /** Aborted by `close`: kills the poll, postprocess, report and mail scripts still running. */
   readonly closing = new AbortController()
   /** Sends the mails the `[mail]` scripts write (§7.8). */
   readonly mailer: Mailer
@@ -105,23 +107,39 @@ export class Engine extends Memory {
     return poll_run(this, this.job(folder), run_id)
   }
 
-  async report_run(folder: string, run_id: number, mode: ReportMode): Promise<void> {
-    return report_run(this, this.job(folder), run_id, mode)
+  async postprocess_run(folder: string, run_id: number): Promise<void> {
+    return postprocess_run(this, this.job(folder), run_id)
   }
 
-  /** Asks for a job run's or a campaign run's report again, by hand (§7.3.2, §8.3). */
-  request_report(folder: string, run_id: number): void {
+  async report_run(folder: string, run_id: number): Promise<void> {
+    return report_run(this, this.job(folder), run_id)
+  }
+
+  /**
+   * Asks for a job run's or a campaign run's report again, by hand (§7.3.2,
+   * §8.3). `postprocess` asks for a job run's postprocess first (§7.9); a
+   * campaign has none of its own.
+   */
+  request_report(folder: string, run_id: number, postprocess = false): void {
     const job = this.jobs().find((candidate) => candidate.path === folder)
     if (job !== undefined) {
-      request_report(job, run_id)
+      request_report(job, run_id, postprocess)
+    } else if (postprocess) {
+      throw EngineError.validation(
+        "a campaign has no postprocess of its own; ask for its members' with their reports"
+      )
     } else {
       request_campaign_report(this, this.campaign(folder), run_id)
     }
   }
 
-  /** Asks for every member's report of a campaign run again, then its own (§8.3). */
-  request_members_report(folder: string, run_id: number): void {
-    request_members_report(this, this.campaign(folder), run_id)
+  /**
+   * Asks for every member's report of a campaign run again, then its own
+   * (§8.3). `postprocess` asks for the postprocess of each member that has
+   * one, before that member's report.
+   */
+  request_members_report(folder: string, run_id: number, postprocess = false): void {
+    request_members_report(this, this.campaign(folder), run_id, postprocess)
   }
 
   /** Locks or unlocks a job run's or a campaign run's report (§7.3.3). */
@@ -270,8 +288,8 @@ export class Engine extends Memory {
 
   /**
    * The close (§5.3, §10): deploys first, since a deploy that lands would
-   * launch. Polls and reports still running are killed; the reports stay due
-   * on disk, and the next open runs them.
+   * launch. Polls, postprocesses and reports still running are killed; the
+   * postprocesses and reports stay due on disk, and the next open runs them.
    */
   override close(): void {
     this.deploys.abandon()
@@ -285,6 +303,7 @@ export class Engine extends Memory {
       this.deploys.holds_any(folder) ||
       this.in_flight.holds_any(folder) ||
       this.polls.holds_any(folder) ||
+      this.postprocessing.holds_any(folder) ||
       this.reporting.holds_any(folder)
     )
   }

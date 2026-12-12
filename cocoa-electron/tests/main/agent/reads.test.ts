@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { CAMPAIGN_FOLDER, FOLDER, ask } from '../../support/agent'
+import type { JobRun } from '@shared/world'
+import { job_detail } from '../../../src/main/agent/reads'
+import { CAMPAIGN_FOLDER, FOLDER, ask, world } from '../../support/agent'
 
 describe('reads', () => {
   it('lists jobs with their tallies', async () => {
@@ -39,15 +41,85 @@ describe('reads', () => {
       run_dir: `${FOLDER}/runs/0`,
       record: `${FOLDER}/runs/0/run.json`,
       report: null,
-      attachments: null
+      attachments: null,
+      data: null
     })
     expect(detail.runs[1].location.report).toBe(`${FOLDER}/report/1.txt`)
     // What a report re-run is followed by (§43.4), and whether it may be.
+    expect(detail.runs[1]).not.toHaveProperty('stage')
+    expect(detail.runs[1]).not.toHaveProperty('report_error')
     expect(detail.runs[1]).toMatchObject({
       report_running: false,
-      report_error: null,
-      report_locked: false
+      report_locked: false,
+      postprocess: null
     })
+  })
+
+  // §43.4: the status names the step a run is at; its postprocess says how
+  // the last one went, and its location where its data are.
+  it('gives a run of a job with a postprocess its step, its outcome and its data', () => {
+    const at = '2026-08-20T11:04:00.000+02:00'
+    const later = '2026-08-20T12:00:00.000+02:00'
+    const read = (extra: Partial<JobRun>) => {
+      const base = world()
+      Object.assign(base.job_runs[FOLDER]['1'], extra)
+      const detail = JSON.parse(job_detail(base, 'solver-gpu').body) as {
+        runs: {
+          status: string
+          report_running: boolean
+          postprocess: object | null
+          location: { data: string | null }
+        }[]
+      }
+      const run = detail.runs[1]
+      return [run.status, run.report_running, run.postprocess, run.location.data]
+    }
+    const postprocess = { running: false, at, error: null, data_at: at, data_items: 2 }
+
+    expect(read({ postprocess: { ...postprocess, rerunnable: true } })).toEqual([
+      'Succeeded',
+      false,
+      { at, error: null, data_at: at },
+      `${FOLDER}/runs/1/data`
+    ])
+    expect(
+      read({
+        status: 'Postprocessing',
+        report: 'Generating',
+        postprocess: { ...postprocess, running: true, rerunnable: false }
+      })
+    ).toEqual(['Postprocessing', true, { at, error: null, data_at: at }, `${FOLDER}/runs/1/data`])
+    expect(
+      read({
+        status: 'Reporting',
+        report: 'Generating',
+        postprocess: { ...postprocess, rerunnable: false }
+      })
+    ).toEqual(['Reporting', true, { at, error: null, data_at: at }, `${FOLDER}/runs/1/data`])
+    // A failed attempt beside the data of an earlier one, and one with none.
+    expect(
+      read({
+        status: 'Postprocess failed',
+        postprocess: { ...postprocess, at: later, error: 'broke', rerunnable: true }
+      })
+    ).toEqual([
+      'Postprocess failed',
+      false,
+      { at: later, error: 'broke', data_at: at },
+      `${FOLDER}/runs/1/data`
+    ])
+    expect(
+      read({
+        status: 'Postprocess failed',
+        postprocess: {
+          ...postprocess,
+          error: 'broke',
+          data_at: null,
+          data_items: 0,
+          rerunnable: true
+        }
+      })
+    ).toEqual(['Postprocess failed', false, { at, error: 'broke', data_at: null }, null])
   })
 
   it('gives a campaign its calls and its members file', async () => {

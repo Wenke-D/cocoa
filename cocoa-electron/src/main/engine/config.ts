@@ -8,6 +8,8 @@ export interface Config {
   cancel_timeout: number
   plan_timeout: number
   report_timeout: number
+  /** A postprocess whose manifest sets no `timeout` of its own gets this one (§7.9). */
+  postprocess_timeout: number
   check_timeout: number
   deploy_timeout: number
   mail_timeout: number
@@ -15,6 +17,8 @@ export interface Config {
   poll_limit: number
   /** How many reports run at once, each with the mail that follows it. */
   report_limit: number
+  /** How many postprocesses run at once. */
+  postprocess_limit: number
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -23,13 +27,18 @@ export const DEFAULT_CONFIG: Config = {
   cancel_timeout: 60_000,
   plan_timeout: 120_000,
   report_timeout: 600_000,
+  // A postprocess reduces raw output where it lies and brings the result
+  // back, which can take far longer than writing a report from local data.
+  postprocess_timeout: 3_600_000,
   check_timeout: 60_000,
   // A deploy may build what it puts in place; it gets the report's allowance.
   deploy_timeout: 600_000,
   mail_timeout: 60_000,
-  // Most polls and reports are an `ssh`. The two limits together stay under
-  // the ten unauthenticated connections at which a default sshd starts to
-  // refuse new ones.
+  // Most polls, reports and postprocesses are an `ssh`. The three limits
+  // together stay at the ten unauthenticated connections at which a default
+  // sshd starts to refuse new ones, and a postprocess is past its handshake
+  // for nearly all of its run.
   poll_limit: 4,
-  report_limit: 4
+  report_limit: 4,
+  postprocess_limit: 2
 }

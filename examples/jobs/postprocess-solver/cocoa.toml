@@ -1,0 +1,38 @@
+kind        = "job"
+name        = "postprocess-solver"
+description = "Mock solver whose postprocess reduces the raw output before the report reads it"
+
+[render]
+template    = "job.sbatch.tmpl"
+
+[[render.params]]
+name        = "nodes"
+type        = "string"
+description = "Nodes to request"
+
+[launch]
+command     = "python3 launch.py"
+
+[[launch.params]]
+name        = "reduce"
+type        = "enum"
+values      = ["ok", "fail-once"]
+description = "`fail-once` makes the first postprocess of the run fail; `ok` lets it produce the data"
+
+[poll]
+command     = "python3 poll.py"
+
+[postprocess]
+command     = "python3 postprocess.py"
+
+[report]
+command     = "python3 report.py"
+
+[cancel]
+command     = "./cancel.sh"
+
+[check]
+command     = "./check.sh"
+
+[deploy]
+command     = "./deploy.sh"

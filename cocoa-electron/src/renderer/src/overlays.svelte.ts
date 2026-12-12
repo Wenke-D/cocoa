@@ -33,6 +33,8 @@ export interface RegenerateMembersTarget {
   kind: 'campaign_run'
   campaign_id: string
   run_id: string
+  /** The postprocess of each member that has one, before its report (convention §7.9). */
+  postprocess: boolean
 }
 
 /** Opens the confirmation for regenerating every member's report first (§16.5). */
@@ -42,7 +44,7 @@ export function request_regenerate_members(target: RegenerateMembersTarget): voi
 
 /**
  * Asks for every member's report of the campaign run, then its own (convention
- * §8.3). Accepted, the run already reads `Analyzing` — its events precede the
+ * §8.3). Accepted, the run already reads `Reporting` — its events precede the
  * answer — and the modal closes; the Report row says the rest. A refusal keeps
  * the modal open with the reason.
  */
@@ -58,7 +60,8 @@ export async function confirm_regenerate(): Promise<void> {
     result = await window.cocoa.rerun_report({
       entity_id: overlay.target.campaign_id,
       run_id: overlay.target.run_id,
-      members: true
+      members: true,
+      ...(overlay.target.postprocess ? { postprocess: true } : {})
     })
   } catch (error) {
     result = { ok: false, message: (error as Error).message }

@@ -39,6 +39,10 @@ description = "Run under nsys"
 [poll]
 command     = "./poll.py"           # gets --submission
 
+[postprocess]                       # optional
+command     = "./postprocess.py"    # gets --run, --submission and --data-dir
+timeout     = 7200                  # optional; seconds, default 3600
+
 [report]
 command     = "./report.py"         # gets --run, --submission and --attachment-dir
 
@@ -58,10 +62,13 @@ command     = "./visualize.py"      # gets --run, --report-dir and --attachment-
 command     = "./mail.py"           # as report, with --report-dir and --out
 ```
 
-All six scripts are **required**; `visualize` (§7.7) and `mail` (§7.8) are the two that are not. A run whose status can never update is a
+All six scripts are **required**; `postprocess` (§7.9), `visualize` (§7.7) and `mail` (§7.8) are the three that are not. A run whose status can never update is a
 dead end in a monitoring tool, and a run that cannot be stopped is worse. A
 start that cannot ask whether what it runs is in place may launch against a
 half-copied executable, which is worse than either (§7.5).
+
+A job that declares `[postprocess]` gets `--data-dir` on its `report`, `mail` and
+`visualize` too. A job that does not declare it gets the arguments it always got.
 
 *Consequence worth stating plainly: a folder with no way to cancel its work
 does not load, and cannot start. Such a folder needs a `cancel` script even if all

@@ -30,9 +30,9 @@ describe('launches in flight', () => {
   })
 
   // A script that has not answered by the close is killed and its run moved
-  // to ERROR now, honestly — not waited on, not left for the reopen sweep
+  // to LAUNCH_FAILED now, honestly — not waited on, not left for the reopen sweep
   // to guess about.
-  it('abandons an unanswered launch at close as ERROR', async () => {
+  it('abandons an unanswered launch at close as LAUNCH_FAILED', async () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'hung')
     write_script(job, 'launch.sh', "sleep 30\necho 'COCOA_RETURN: late'\n")
@@ -42,7 +42,7 @@ describe('launches in flight', () => {
     cocoa.close()
 
     const record = cocoa.job(job).runs.record(run_id)
-    expect(record.status).toBe('ERROR')
+    expect(record.status).toBe('LAUNCH_FAILED')
     expect(record.error).toContain('no longer be tracked')
   })
 })

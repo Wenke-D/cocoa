@@ -15,7 +15,7 @@ describe('campaigns', () => {
     const good = job_folder(dir, 'good-job')
     const bad = job_folder(dir, 'bad-job')
     // A dispatch failure is a member that never spawned (§8.2). A script that
-    // spawns and then fails is a member in ERROR, covered elsewhere.
+    // spawns and then fails is a member at LAUNCH_FAILED, covered elsewhere.
     fs.rmSync(path.join(bad, 'launch.sh'))
     const campaign = campaign_folder(dir, 'sweep', ['good-job', 'bad-job'])
 
@@ -36,12 +36,13 @@ describe('campaigns', () => {
       call: 1
     })
 
-    // The campaign never became what the plan asked for: ERROR, eventually.
+    // The campaign never became what the plan asked for: its own launch
+    // failed, and it says so once its members have ended (§9.1).
     write(good, 'poll-state', 'COMPLETED')
     await poll_job(cocoa, good)
-    await cocoa.report_run(good, start.members[0].run_id, 'auto')
+    await cocoa.report_run(good, start.members[0].run_id)
     const status = cocoa.campaign_status(campaign, start.run_id)
-    expect(status.status).toBe('ERROR')
+    expect(status.status).toBe('LAUNCH_FAILED')
     expect(status.succeeded).toBe(1)
   })
 

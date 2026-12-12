@@ -33,7 +33,7 @@ describe('job lifecycle', () => {
     await poll_job(cocoa, job)
     expect(cocoa.job(job).runs.record(run_id).status).toBe('COMPLETED')
 
-    await cocoa.report_run(job, run_id, 'auto')
+    await cocoa.report_run(job, run_id)
     record = cocoa.job(job).runs.record(run_id)
     expect(record.status).toBe('SUCCEEDED')
     expect(is_file(job, 'report', `${run_id}.txt`)).toBe(true)
@@ -43,9 +43,9 @@ describe('job lifecycle', () => {
   })
 
   // A start means "launched" (§7.1): the run exists from the moment the
-  // script is spawned, and a script that then fails moves that run to ERROR
+  // script is spawned, and a script that then fails ends that run LAUNCH_FAILED
   // rather than un-happening it.
-  it('lands a failed launch in ERROR and keeps the run id spent', async () => {
+  it('lands a failed launch in LAUNCH_FAILED and keeps the run id spent', async () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'broken-launch')
     write_script(job, 'launch.sh', "echo 'cluster refused' >&2\nexit 1\n")
@@ -59,7 +59,7 @@ describe('job lifecycle', () => {
     expect(errors[0]).toContain('cluster refused')
 
     const record = cocoa.job(job).runs.record(run_id)
-    expect(record.status).toBe('ERROR')
+    expect(record.status).toBe('LAUNCH_FAILED')
     expect(record.error).toContain('cluster refused')
 
     // The failed id is consumed: the next start gets id 1, never 0.

@@ -10,9 +10,10 @@
   import { tone_color, tone_of } from '../tone'
   import { campaign_run, job_run } from '@shared/world'
   import type { Crumb } from '../route'
-  import { lock_report, open_attachments, rerun_report, save_report, visualize } from '../commands'
+  import { lock_report, open_attachments, save_report, visualize } from '../commands'
   import { navigate } from '../navigation'
-  import { request_cancel, request_delete, request_regenerate_members } from '../overlays.svelte'
+  import { request_cancel, request_delete } from '../overlays.svelte'
+  import { campaign_choices } from '../regenerate'
   import { app } from '../state.svelte'
   import { entity_name, entity_of } from '../world_queries'
   import Breadcrumbs from '../lib/components/Breadcrumbs.svelte'
@@ -146,6 +147,7 @@
       <dd>
         <ReportButtons
           report={run.report}
+          status={run.status}
           source={{ entity_id: campaign_id, run_id: run.id }}
           open_html={() =>
             navigate({
@@ -173,20 +175,7 @@
                   })
               }
             : null}
-          rerun={run.report_rerunnable
-            ? () => rerun_report({ entity_id: campaign_id, run_id: run.id })
-            : null}
-          rerun_members={run.members_rerunnable || run.report_rerunnable
-            ? {
-                total: run.plan.steps.length,
-                blocked:
-                  locked_member === undefined
-                    ? null
-                    : `The report of member run ${locked_member.run_id} is locked; unlock it first`,
-                ask: () =>
-                  request_regenerate_members({ kind: 'campaign_run', campaign_id, run_id: run.id })
-              }
-            : null}
+          choices={campaign_choices(app.world, run)}
           regenerating_members={run.members_regenerating}
         />
       </dd>

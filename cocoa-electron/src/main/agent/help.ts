@@ -11,7 +11,8 @@ export function help(): AgentResponse {
   return json(200, {
     what:
       'cocoa is a local workbench for experiment folders. An experiment is a folder with a ' +
-      'manifest and its own scripts (check, deploy, launch, poll, report, cancel); cocoa ' +
+      'manifest and its own scripts (check, deploy, launch, poll, report, cancel, and an ' +
+      'optional postprocess that produces a run’s data before its report); cocoa ' +
       'starts runs through ' +
       'those scripts, tracks each run’s status, and collects reports. This socket is the ' +
       'agent interface — the same engine the window drives, reached over HTTP/1.1 on a Unix ' +
@@ -70,10 +71,22 @@ export function help(): AgentResponse {
         path: '/jobs/{name}',
         answers:
           'one Job and its runs, oldest first, each run with the locations to read directly ' +
-          '(run_dir, record, report), whether its report is running (report_running) or ' +
-          'locked (report_locked), why its report script failed on a FAILED run ' +
-          '(report_error), and its mail: {on, sent_at, sent_to, error}, or null for a Job ' +
-          'with no mail script'
+          '(run_dir, record, report, attachments, data), whether its report is on its way ' +
+          '(report_running) or locked (report_locked), and its mail: {on, sent_at, sent_to, ' +
+          'error}, or null for a Job with no mail script. A run is a sequence of steps, and ' +
+          'its status names the step it is at or the step that ended it: Deploying or ' +
+          'Deploy failed; Starting or Launch failed; Pending, Running, Cancelling, then ' +
+          'Completed, Failed or Cancelled, which are the cluster’s word on the execution; ' +
+          'Postprocessing or Postprocess failed; Reporting or Report failed; Succeeded. A ' +
+          'step that fails ends the run: no later step runs, so a Failed run has no ' +
+          'postprocess, no report and no mail. Failed means the experiment’s execution ' +
+          'failed, with the reason its poll gave in error; every other “… failed” is a step ' +
+          'cocoa ran, with the diagnostic in error. ' +
+          'For a Job with a postprocess script, ' +
+          'postprocess is {at, error, data_at}: when the last postprocess ended, why it ' +
+          'failed (null when it succeeded), and when the data in location.data were written ' +
+          '(null, with location.data, while the run has none). A failed postprocess keeps ' +
+          'the data of an earlier one. postprocess is null for a Job with no such script'
       },
       {
         method: 'GET',
@@ -81,8 +94,14 @@ export function help(): AgentResponse {
         answers:
           'one Campaign and its runs, each with the calls it dispatched, its locations ' +
           '(run_dir, record, members, report), and whether its report is running ' +
-          '(report_running) or locked (report_locked), and its mail as a Job run’s. A call’s run_id is its current run; ' +
-          'attempts lists the earlier runs a person replaced, oldest first'
+          '(report_running) or locked (report_locked), and its mail as a Job run’s. A call’s ' +
+          'run_id is its current run; attempts lists the earlier runs a person replaced, ' +
+          'oldest first. A Campaign run’s status is derived from its members: Starting, ' +
+          'Running or Cancelling while any is active; then the first step, in a run’s order ' +
+          'of steps, that failed in any member (Failed only when a member’s execution failed; ' +
+          'Launch failed also when a planned call never became a run); else Cancelled; else ' +
+          'Reporting, then Succeeded or Report failed, by its own report. Member missing ' +
+          'means a member’s run cannot be found. Each call’s own status is in /jobs/{name}'
       },
       {
         method: 'POST',
@@ -95,7 +114,7 @@ export function help(): AgentResponse {
           'enum value one of its `values`. Every start runs the Job’s check first (a Campaign ' +
           'start checks each Job it calls, once): CURRENT launches at once and the run ' +
           'appears STARTING; STALE runs the Job’s deploy first and the run appears DEPLOYING ' +
-          'until it is done (a failed deploy leaves it Error, with the output in error and ' +
+          'until it is done (a failed deploy leaves it Deploy failed, with the output in error and ' +
           'deploy.error); CONFLICT refuses the start with a 400 carrying the check’s reason, ' +
           'and nothing is recorded — start again once what it names is over. A start made ' +
           'while that Job is checking or deploying waits for it. The submission id and ' +
@@ -112,19 +131,27 @@ export function help(): AgentResponse {
         path: '/experiments/{name}/runs/{run_id}/report',
         answers:
           'regenerates a run’s report: runs its report script again, by hand, overwriting ' +
-          'the report — for a Job run whose cluster outcome was COMPLETED (including one left ' +
-          'at ERROR by its report) or FAILED, and for a Campaign run whose own report has run. ' +
+          'the report — for a Job run that is Succeeded, Report failed or Postprocess failed ' +
+          '(its execution completed), and for a Campaign run whose own report has run. ' +
           '202 with {run_id, report_running, location: {report}, follow} as soon as the ' +
           'report is due; it runs on cocoa’s next refresh, up to the report timeout. Follow ' +
-          'the `follow` read until the run’s report_running is false: a COMPLETED-path Job ' +
-          'run or a Campaign run then reads Succeeded, or Error with its error; a FAILED run ' +
-          'stays Failed, with report_error when the script failed. 404 for an unknown ' +
+          'the `follow` read until the run’s report_running is false: the run then reads ' +
+          'Succeeded, or Report failed with its error. 404 for an unknown ' +
           'experiment or run; 400 for a run that cannot be reported, one whose report is ' +
           'already running, or one whose report is locked. For a Campaign run, the body ' +
           '{"members": true} re-runs every member’s report first, then the campaign’s, all ' +
           'or nothing: 400 when any member cannot be reported or its report is locked. The ' +
           'campaign run’s report_running stays true through both; a member’s report that ' +
-          'fails stops it there, and the campaign’s report is left as it was.'
+          'fails stops it there, and the campaign’s report is left as it was. For a run of ' +
+          'a Job with a postprocess script, an empty body or {"postprocess": false} runs the ' +
+          'report alone on the data the run has, and never the postprocess: 400 when the run ' +
+          'has no data. {"postprocess": true} runs the postprocess ' +
+          'first, which can take an hour and reaches the cluster; a postprocess that fails ' +
+          'leaves the run Postprocess failed with the old data and the old report ' +
+          'kept, and the report is not run. 400 for a Job with no postprocess script. For a ' +
+          'Campaign run, {"members": true, "postprocess": true} runs the postprocess of each ' +
+          'member whose Job has one before that member’s report; 400 without members, or ' +
+          'when no member’s Job has a postprocess script.'
       },
       {
         method: 'POST',

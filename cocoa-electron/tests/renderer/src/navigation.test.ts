@@ -34,11 +34,11 @@ describe('the views', () => {
         query_health: 'Healthy',
         last_successful_query: '2026-08-22T22:00:03.000+02:00',
         report: 'Missing',
-        report_error: null,
         report_rerunnable: false,
         report_locked: false,
         attachments: 0,
         visualizable: false,
+        postprocess: null,
         mail: null,
         deploy: null,
         error: null

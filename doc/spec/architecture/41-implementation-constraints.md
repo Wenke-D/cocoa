@@ -21,8 +21,9 @@
 12. Do not create a permanent right-side inspector.
 13. Do not put the parameter field permanently on overview pages.
 14. Do not display full run details only in a sidebar.
-15. Do not conflate query failure with experiment failure, or cocoa's `Error`
-    with the experiment's `Failed` (§10.2).
+15. Do not conflate query failure with experiment failure, or a failed step
+    that cocoa ran (`Report failed` and the like) with the experiment's
+    `Failed` (§10.2).
 16. Do not model a Campaign as owning, defining, or sequencing Jobs.
 17. Do not duplicate a run record to serve both the Job and Campaign views.
 18. Do not reintroduce a concurrency policy or block Start on active runs.

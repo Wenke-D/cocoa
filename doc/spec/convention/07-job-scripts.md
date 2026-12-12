@@ -22,15 +22,15 @@ non-empty token. A start can be accepted before the scheduler answers.
   command cannot be spawned, cocoa refuses the start and drops the record.
 - With `STALE`, cocoa first starts `deploy` (§7.6). Once accepted, the
   run already has a record. If `launch` cannot be spawned after deployment,
-  the run ends at `ERROR`.
+  the run ends at `LAUNCH_FAILED`.
 - While waiting for the launch result, the record reads `STARTING` with
   an empty `submission_id`. A non-zero exit, timeout or missing or invalid
-  return line moves the run to `ERROR` with the diagnostic. The rendered
+  return line moves the run to `LAUNCH_FAILED` with the diagnostic. The rendered
   artifact stays in the run directory. Without an ID, cocoa cannot track
   the submission, even if the scheduler accepted it.
 
 cocoa stores the submission ID unchanged and passes it to `poll`,
-`report` and `cancel`.
+`cancel`, `postprocess`, `report` and `mail`.
 
 After a successful launch the record includes both parameter sets, the
 submission ID, the origin and the check result.
@@ -57,8 +57,12 @@ The record preserves parameter types (§2.2), including arrays for lists.
 ./poll.py --submission 5001
 ```
 
-cocoa invokes the poll script separately for each active run with a
-submission ID. Each invocation prints one return line without an ID prefix.
+cocoa passes one submission ID per invocation. Polls for different runs
+of the same job can overlap. cocoa waits for a run's current poll to finish
+before polling that run again. Scripts must allow for variable intervals
+between polls ([architecture §27.3](../architecture/27-lifecycle-progression.md#273-the-refresh-tick)).
+
+Each invocation prints one return line without an ID prefix.
 
 ```
 COCOA_RETURN: FAILED slurm reported TIMEOUT after 4h
@@ -75,12 +79,7 @@ cocoa assigns `SUCCEEDED` after successful report generation (§9).
 When the scheduler cannot be reached, the script returns `UNREACHABLE`.
 A missing return line or non-zero exit also causes a query failure (§10).
 
-Polls of different runs execute at the same time, at most four together.
-cocoa starts polls every three seconds, as long as one of the four places
-is free. The run that waited longest for a poll goes first. With four
-active runs or fewer, cocoa thus polls each run every three seconds. With
-more runs, each run waits longer between two polls. After a poll returns
-`COMPLETED`, `FAILED` or `CANCELLED`, cocoa does not poll the run again.
+cocoa stops polling once it records `COMPLETED`, `FAILED` or `CANCELLED` (§9).
 
 ## 7.3 `report`
 
@@ -98,57 +97,59 @@ path supplied in `--attachment-dir`, normally
 each invocation and removes it and its empty parent if the script leaves
 no attachments.
 
-cocoa invokes `report` automatically after `COMPLETED` and `FAILED` with
-the same arguments. The environment variable `COCOA_RUN_STATUS` identifies
-the original outcome. A completed run enters `ANALYZING` while the script
-runs. A failed run retains its status (§7.3.1).
+cocoa invokes `report` automatically after the execution completed. The
+run reads `REPORTING` while the report is in progress. It then reads
+`SUCCEEDED`, or `REPORT_FAILED` with the script diagnostic in `error`. A
+report failure is a non-zero exit, a timeout or no report file after exit 0.
+A run whose execution did not complete has no report (§7.3.1).
+
+In a job that declares `[postprocess]`, cocoa invokes `postprocess` before
+`report` and adds `--data-dir runs/<run_id>/data` to the report arguments
+(§7.9). A job without `[postprocess]` gets the three arguments shown above.
 
 After a report script changes, the Human or Agent can request regeneration
-for a completed or failed run (§7.3.2).
+for a run whose execution completed (§7.3.2).
 
-### 7.3.1 A failed run's report
+### 7.3.1 Runs without a report
 
-When a job fails, cocoa stops polling and records `FAILED` as the terminal
-status. Report generation cannot change that status or the run's end time.
-cocoa stores the report outcome separately in `report`, using the same
-fields as a campaign report (§8.2).
+A report describes the results of a completed execution. cocoa runs
+`report` only after poll returned `COMPLETED` and, in a job that declares
+`[postprocess]`, after the postprocess succeeded (§9).
 
-```json
-{ "status": "FAILED", "reason": "slurm reported NODE_FAIL",
-  "report": { "attempted": true, "at": "2026-10-06T14:02:40.123+02:00" } }
-```
+| Run status | Report |
+|---|---|
+| `DEPLOY_FAILED`, `LAUNCH_FAILED` | None. The work was not submitted, or cocoa cannot track it. |
+| `FAILED` | None. The execution failed. The poll reason is in the record field `reason` (§7.2). |
+| `CANCELLED` | None. |
+| `POSTPROCESS_FAILED` | No new report. The report of an earlier attempt stays on disk (§7.9). |
 
-| Report state | Record fields | Behavior |
-|---|---|---|
-| Pending or running | `attempted: false` | cocoa sets this field when it records `FAILED` or accepts a regeneration request. The job skips `ANALYZING`. |
-| Generated | `attempted: true`, `at` | The script succeeded and at least one report file exists. |
-| Failed | `attempted: true`, `at`, `error` | The script exited unsuccessfully, timed out or left no report file. cocoa reports the operation error and retains the diagnostic. |
+cocoa does not accept a regeneration request for the first three rows. To
+examine a failed execution, read `reason`, the rendered artifact in the run
+directory and the scheduler's own output.
 
-cocoa resumes pending reports when the workspace reopens. Deletion is
-blocked while generation is pending or in progress (§12.1). After a report
-failure, another attempt requires an explicit regeneration request.
-Legacy `FAILED` records without a `report` field also require an explicit
-request.
-
-A cancelled job receives no report. A failed campaign member can have its
-own diagnostic report even though it prevents aggregation (§8.3, §9.1).
+cocoa runs no campaign report for a campaign with such a member (§8.3,
+§9.1).
 
 ### 7.3.2 Re-running a report by hand
 
 The Human selects **Regenerate** on the run page. The Agent uses
 `POST /experiments/{name}/runs/{run_id}/report`. Both operations are
 asynchronous. cocoa marks the report as pending and requests a refresh.
-The Agent can follow progress through `report_running` (§43.4).
+The Agent can follow progress through `status` and `report_running` (§43.4).
 
-| Original job outcome | During regeneration | On success | On failure |
+The request needs a run at `SUCCEEDED`, `REPORT_FAILED` or
+`POSTPROCESS_FAILED`.
+
+| Mode | During regeneration | On success | On failure |
 |---|---|---|---|
-| `COMPLETED` | `ANALYZING` | `SUCCEEDED` | `ERROR` with the script diagnostic |
-| `FAILED` | `FAILED` | `FAILED` with a new report | `FAILED` with `report.error` |
+| Report only, the default | `REPORTING` | `SUCCEEDED` | `REPORT_FAILED` with the diagnostic |
+| Postprocess and report, for a job that declares `[postprocess]` (§7.9) | `POSTPROCESSING`, then `REPORTING` | `SUCCEEDED` | `POSTPROCESS_FAILED` or `REPORT_FAILED` with the diagnostic |
 
-A job that completed successfully but encountered a report error remains
-eligible for regeneration. cocoa rejects the request if the job never
-reached `COMPLETED` or `FAILED`, its manifest is invalid, or the report
-is locked, pending or already in progress.
+These three statuses are the statuses of a run whose execution completed
+and whose later steps ended. cocoa rejects the request for a run in any
+other status (§7.3.1). cocoa also rejects it if the manifest is invalid or
+the report is locked, pending or already in progress. In a job that declares `[postprocess]`, it also
+rejects the report-only mode for a run that has no postprocess data (§7.9).
 
 The first terminal status determines the run's end time (§9). Regeneration
 can add status changes to the history but preserves the original end time
@@ -262,15 +263,15 @@ and processes the script result asynchronously.
 | Outcome | Effect on waiting runs |
 |---|---|
 | Exit 0 | cocoa sets `deploy.at`, changes the status to `STARTING` and invokes `launch` without another check (§7.1). |
-| Non-zero exit or timeout | cocoa records `ERROR` and stores the diagnostic in `error` and `deploy.error`. No work is submitted. The next start performs a fresh check. |
+| Non-zero exit or timeout | cocoa records `DEPLOY_FAILED` and stores the diagnostic in `error` and `deploy.error`. No work is submitted. The next start performs a fresh check. |
 
 During deployment, runs have no submission ID. cocoa skips polling,
 refuses cancellation and prevents deletion (§12.1). A campaign cancellation
 identifies any members still deploying.
 
 Closing the workspace stops deployment and marks the waiting runs as
-`ERROR`. After a crash, the first refresh detects interrupted deployments
-and marks those runs as `ERROR` (§10). The next check must account for
+`DEPLOY_FAILED`. After a crash, the first refresh detects interrupted deployments
+and marks those runs as `DEPLOY_FAILED` (§10). The next check must account for
 any files already copied.
 
 ## 7.7 `visualize`
@@ -286,9 +287,11 @@ no equivalent operation (§43).
 - `--report-dir` identifies the directory containing the text or HTML report.
 - `--attachment-dir` identifies the attachment directory. The directory
   exists only when the report has attachments.
+- `--data-dir runs/<run_id>/data` follows them in a job that declares
+  `[postprocess]` (§7.9). The directory exists only when the run has data.
 
 A valid manifest, a `[visualize]` command and an available report are
-required. A failed job with a report is eligible. cocoa refuses the request
+required. A run in any status is eligible when it has a report on disk. cocoa refuses the request
 while report generation is in progress or if the viewer cannot start.
 
 The viewer runs in its own session without a timeout. The operation returns
@@ -308,8 +311,8 @@ cocoa is open, cocoa displays an error with the end of the output.
 
 The optional mail script writes a plain-text message about an existing
 report. It receives the report arguments (§7.3), `--report-dir` and
-`--out`. The attachment directory may be absent. `COCOA_RUN_STATUS`
-identifies the job outcome.
+`--out`. In a job that declares `[postprocess]`, `--data-dir` comes before
+`--out` (§7.9). The attachment directory may be absent.
 
 cocoa removes the previous output file before invoking the script and
 reads the message from `--out`. Script output on stdout is ignored.
@@ -336,7 +339,7 @@ it before a report is available. The Agent may enable it at launch only
 when the Human requests email delivery (§43.4).
 
 When enabled, cocoa sends one message after successful automatic report
-generation for a completed or failed job (§7.3.1). Regeneration disables
+generation. A run that ends without a report gets no automatic email (§7.3.1). Regeneration disables
 automatic email even when it produces the first successful report.
 The Human can re-enable the switch while a report is still unavailable.
 
@@ -362,3 +365,141 @@ an available report with no generation in progress.
 the reason in `error` and preserves any earlier `sent` value. The next
 successful delivery clears `error`. cocoa reports each failure once and
 does not retry automatically. The status, report and lock remain unchanged.
+
+## 7.9 `postprocess`
+
+```
+./postprocess.py --run 41 --submission 5001 --data-dir runs/41/data.new.k3Xq9a
+```
+
+The optional `postprocess` script produces the data that the report reads.
+Examples are extracted fields, reduced tables and comparison results. It
+separates expensive data processing from report generation. A change to a
+report script then needs only the report to run again.
+
+```toml
+[postprocess]
+command = "./postprocess.py"
+timeout = 7200            # optional; seconds, default 3600
+```
+
+`timeout` is a positive number of seconds. cocoa stops the script at the
+timeout. The table accepts no other key.
+A job without `[postprocess]` has no postprocess step and no data directory.
+cocoa passes its scripts no data argument.
+
+**Arguments and result**
+
+- `--run` and `--submission` identify the run, as for `report` (§7.3).
+- `--data-dir` is a staging directory, relative to the job folder. cocoa
+  creates a new, empty staging directory for each invocation. The name
+  changes with each invocation, so the script must use the path in
+  `--data-dir`. The script writes all its output there.
+- Before it creates the directory, cocoa removes the staging directories of
+  earlier invocations of that run. A script of an earlier invocation that
+  is still alive thus cannot write into the directory of a later one.
+
+The exit code is the result. The script prints no `COCOA_RETURN` line.
+After exit 0 with at least one entry in the staging directory, cocoa
+renames the staging directory to `runs/<run_id>/data/`. That directory is
+the run's data. It replaces the data of an earlier postprocess as a whole.
+
+A non-zero exit, a timeout, a script that cannot start or an empty staging
+directory is a failure. cocoa removes the staging directory and keeps the
+data of the last successful postprocess unchanged. The run's data are thus
+always the complete output of one successful invocation.
+
+The script must not write to `runs/<run_id>/data/` directly. `report`,
+`mail` and `visualize` receive `--data-dir runs/<run_id>/data` and read
+the data there. cocoa does not copy the data.
+
+**Automatic sequence**
+
+When poll returns `COMPLETED`, cocoa runs `postprocess` and then `report`.
+
+| Step | Status in progress | On success | On failure |
+|---|---|---|---|
+| `postprocess` | `POSTPROCESSING` | `REPORTING` | `POSTPROCESS_FAILED` with the script diagnostic. cocoa does not run `report`. |
+| `report` | `REPORTING` | `SUCCEEDED` | `REPORT_FAILED` with the script diagnostic (§7.3). |
+
+After a postprocess failure, the report and the attachments of an earlier
+attempt stay on disk unchanged. A run that ends `FAILED` or `CANCELLED`
+receives no postprocess (§9).
+
+**Record**
+
+```json
+{ "status": "SUCCEEDED",
+  "postprocess": { "at": "2026-12-12T10:15:02.123+01:00",
+                   "data_at": "2026-12-12T10:15:02.123+01:00" } }
+```
+
+| Field | Meaning |
+|---|---|
+| `at` | When the last postprocess ended. |
+| `error` | The diagnostic of the last postprocess, when it failed. |
+| `data_at` | When the data in `runs/<run_id>/data/` were written. Absent when the run has no data. |
+
+`error` and `data_at` can occur together. The data are then the output of
+an earlier postprocess.
+
+```json
+{ "status": "POSTPROCESS_FAILED", "error": "`./postprocess.py` exited 1: no scratch space",
+  "postprocess": { "at": "2026-12-12T11:40:10.456+01:00",
+                   "error": "`./postprocess.py` exited 1: no scratch space",
+                   "data_at": "2026-12-12T10:15:02.123+01:00" } }
+```
+
+The record has no `postprocess` field until a postprocess of the run ended.
+The status `POSTPROCESSING` identifies a postprocess that is due or in
+progress. If a job removes `[postprocess]`, the data of its runs
+stay on disk, and its scripts get no `--data-dir`.
+
+**Regeneration**
+
+The Human or Agent selects one of two modes (§7.3.2, §43.4).
+
+| Mode | cocoa runs | Requirement |
+|---|---|---|
+| Report only (default) | `report` | The run has data. |
+| Postprocess and report | `postprocess`, then `report` | The job declares `[postprocess]`. |
+
+Report only never starts `postprocess`. If the run has no data, cocoa
+rejects the request and names the other mode. A run has no data in three
+cases:
+
+- Its postprocess never succeeded.
+- Its job added `[postprocess]` after the run ended.
+- The data directory is no longer on disk.
+
+After a failed postprocess, Report only is available when the run has
+earlier data. The record keeps `postprocess.error` after that report. The
+run can thus read `SUCCEEDED` beside a `postprocess.error`: the report
+succeeded on the earlier data.
+
+Both modes need a run at `SUCCEEDED`, `REPORT_FAILED` or
+`POSTPROCESS_FAILED` (§7.3.2). Postprocess and report moves the run to
+`POSTPROCESSING`. Report only moves it to `REPORTING`. The status and
+failure rules are then those of the automatic sequence. The
+report lock (§7.3.3) rejects both modes. Each mode disables automatic email
+(§7.8). While the postprocess or the report is pending, cocoa rejects a
+second request and blocks deletion (§12.1).
+
+**Interruption**
+
+cocoa writes `POSTPROCESSING` to the record before it starts the script.
+Closing the workspace stops the script. When the workspace reopens, cocoa
+runs the pending postprocess again with a new staging directory. A
+postprocess that ended before the close does not run again. cocoa then
+runs only the pending report. A pending report-only request stays a
+report-only request. After a crash, cocoa also runs the pending postprocess
+again when the workspace reopens.
+
+**Scheduling and lifetime**
+
+A postprocess in progress does not delay the polls, the postprocesses or
+the reports of other runs. cocoa runs at most two postprocesses at a time
+in a workspace (architecture §27.3).
+
+A successful postprocess replaces the run's data. Apart from that, cocoa
+deletes the data only when it deletes the run (§12.1).

@@ -24,6 +24,20 @@ needs after copying.
   appends one line to `deploys`, so a test can count them, and one that lands
   writes `CURRENT` into `check-state`.
 
+## `postprocess/` — what a job adds to have a postprocess
+
+Not a folder of its own: two scripts that `postprocess_job_folder` lays over a
+copy of `job/`, with a `[postprocess]` table added to the manifest.
+
+- `postprocess.sh` appends the run id to `postprocesses`, so a test can count
+  the attempts. It writes a half-made file into the directory it is given at
+  once, and waits while `postprocess-hold` exists. `postprocess-state` set to
+  `fail` makes it exit 1. One that lands writes `residuals.csv` with the value
+  in `postprocess-value` (default `1`).
+- `report.sh` replaces the job's: it writes the report from `residuals.csv` in
+  its `--data-dir`, or `no data` when there is none. `report-state` works as
+  in `job/`.
+
 ## `campaign/` — manifest name `fixture-campaign`
 
 Driven by `plan-lines`: one planned call per line, as the JSON object the plan

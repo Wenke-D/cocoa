@@ -67,8 +67,9 @@ Where it is offered:
 Only a **finished** run can be deleted. An active run must be cancelled
 first, and the cancellation must land; `UNREACHABLE` is refused too — a run
 cocoa cannot see may still be running, and deleting its record would be the
-one way to never find out. A `Failed` run whose report is still `Generating`
-offers no Delete until the report lands (convention §12.1). A run whose report
+one way to never find out. A run whose postprocess or report is in progress
+is not finished, and offers no Delete until that step ends (convention
+§12.1). A run whose report
 is locked keeps its Delete, disabled, with "unlock it to delete this run" as
 its tooltip, and its history row's `Delete…` disabled; a campaign run is held
 the same way by its own locked report or any member's (convention §7.3.3).
@@ -101,7 +102,7 @@ middle frees nothing.
 
 ## 16.5 Regenerating a Campaign's Reports
 
-`Members, then campaign…` in a campaign run's `Regenerate` menu (§17) asks
+`Member reports, then campaign…` in a campaign run's `Regenerate` menu (§17) asks
 first, since it re-runs a report script for every run of the fan-out. The
 modal counts what it replaces:
 
@@ -122,3 +123,22 @@ replaces files the scripts will write again, and the person may have saved
 or locked the ones to keep. Confirmed, the modal is busy until the engine
 answers, which is at once; accepted, it closes and the Report row says the
 rest. A refusal keeps the modal open with the reason.
+
+`Member postprocessing and reports, then campaign…` opens the same modal
+with a different text (convention §8.3). The title counts the members that
+have a postprocess:
+
+```text
+Postprocess 16 of 24 members again, then regenerate 24 member reports
+and the campaign's?
+
+nightly-sweep
+The postprocess script of each member that has one runs again. This can
+take a long time. A member's data are replaced only when its postprocess
+succeeds.
+Then each member's report script runs again, then the campaign's.
+If a member's postprocess or report fails, the campaign's report is left
+as it is.
+
+[Keep them]                                        [Regenerate All]
+```

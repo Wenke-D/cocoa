@@ -7,68 +7,67 @@ import { cleanup_temp_dirs, temp_dir } from '../../support/temp_dir'
 
 afterEach(cleanup_temp_dirs)
 
-/** An experiment folder holding run 3's report, its HTML, and one attachment. */
+/** An experiment folder holding run 3's report in both formats, one attachment, and another run's. */
 function reported_folder(): string {
   const folder = temp_dir()
   fs.mkdirSync(path.join(folder, 'report'))
   fs.writeFileSync(path.join(folder, 'report', '3.txt'), 'converged\n')
-  fs.writeFileSync(
-    path.join(folder, 'report', '3.html'),
-    '<img src="../runs/3/report/attachment/plot.svg">'
-  )
+  fs.writeFileSync(path.join(folder, 'report', '3.html'), '<h1>converged</h1>')
   fs.mkdirSync(path.join(folder, 'runs', '3', 'report', 'attachment'), { recursive: true })
-  fs.writeFileSync(path.join(folder, 'runs', '3', 'report', 'attachment', 'plot.svg'), '<svg/>')
+  fs.writeFileSync(path.join(folder, 'runs', '3', 'report', 'attachment', 'timings.csv'), 'a,b\n')
   fs.writeFileSync(path.join(folder, 'runs', '3', 'run.json'), '{}')
   fs.writeFileSync(path.join(folder, 'report', '4.txt'), 'another run\n')
   return folder
 }
 
-/** Every file under `dir`, relative to it, sorted. */
-function files_under(dir: string): string[] {
-  return (fs.readdirSync(dir, { recursive: true }) as string[])
-    .filter((entry) => fs.statSync(path.join(dir, entry)).isFile())
-    .sort()
-}
-
 describe('copy_report', () => {
-  // The same relative paths as in the folder, so the HTML's link still resolves.
-  it('copies the run’s report files and attachments, and nothing else', () => {
+  // A report is self-contained (§11.1): its files are the whole copy.
+  it('copies the run’s report files under the name given, and nothing else', () => {
     const folder = reported_folder()
-    const destination = path.join(temp_dir(), 'kept')
+    const kept = temp_dir()
+    const destination = path.join(kept, 'solver-run-3-report')
 
-    copy_report(folder, 3, destination)
-
-    expect(files_under(destination)).toEqual([
-      path.join('report', '3.html'),
-      path.join('report', '3.txt'),
-      path.join('runs', '3', 'report', 'attachment', 'plot.svg')
+    expect(copy_report(folder, 3, destination)).toEqual([
+      `${destination}.txt`,
+      `${destination}.html`
     ])
-    const html = path.join(destination, 'report', '3.html')
-    const linked = path.resolve(path.dirname(html), '../runs/3/report/attachment/plot.svg')
-    expect(fs.readFileSync(linked, 'utf8')).toBe('<svg/>')
+    expect(fs.readdirSync(kept).sort()).toEqual([
+      'solver-run-3-report.html',
+      'solver-run-3-report.txt'
+    ])
+    expect(fs.readFileSync(`${destination}.txt`, 'utf8')).toBe('converged\n')
+    expect(fs.readFileSync(`${destination}.html`, 'utf8')).toBe('<h1>converged</h1>')
   })
 
-  it('copies a plain-text report that attached nothing', () => {
+  it('copies the one format a report has, and takes a typed extension as the name’s end', () => {
     const folder = temp_dir()
     fs.mkdirSync(path.join(folder, 'report'))
     fs.writeFileSync(path.join(folder, 'report', '0.txt'), 'done\n')
-    const destination = path.join(temp_dir(), 'kept')
+    const kept = temp_dir()
 
-    copy_report(folder, 0, destination)
-
-    expect(files_under(destination)).toEqual([path.join('report', '0.txt')])
+    expect(copy_report(folder, 0, path.join(kept, 'plain'))).toEqual([path.join(kept, 'plain.txt')])
+    expect(copy_report(folder, 0, path.join(kept, 'typed.txt'))).toEqual([
+      path.join(kept, 'typed.txt')
+    ])
+    expect(copy_report(folder, 0, path.join(kept, 'other.HTML'))).toEqual([
+      path.join(kept, 'other.txt')
+    ])
+    expect(fs.readdirSync(kept).sort()).toEqual(['other.txt', 'plain.txt', 'typed.txt'])
   })
 
-  it('refuses a run with no report, and a destination that exists', () => {
+  it('refuses a run with no report, and a name that is taken', () => {
     const folder = reported_folder()
-    const destination = path.join(temp_dir(), 'kept')
+    const kept = temp_dir()
+    const destination = path.join(kept, 'copy')
     expect(throws(() => copy_report(folder, 9, destination))).toBe('run 9 has no report to save')
-    expect(fs.existsSync(destination)).toBe(false)
+    expect(fs.readdirSync(kept)).toEqual([])
 
-    const taken = temp_dir()
-    expect(throws(() => copy_report(folder, 3, taken))).toBe(
-      `${taken} already exists; save the report under a new name`
+    // Taken by either format: neither file is written.
+    fs.writeFileSync(`${destination}.html`, 'mine')
+    expect(throws(() => copy_report(folder, 3, destination))).toBe(
+      `${destination}.html already exists; save the report under a new name`
     )
-    expect(fs.readdirSync(taken)).toEqual([])
+    expect(fs.readdirSync(kept)).toEqual(['copy.html'])
+    expect(fs.readFileSync(`${destination}.html`, 'utf8')).toBe('mine')
   })
 })

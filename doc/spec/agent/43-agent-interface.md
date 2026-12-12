@@ -119,6 +119,33 @@ socket returns the last known status and `query_health.Unavailable.message`.
 A campaign's status is derived from its members. Check each member under
 its job for query failures.
 
+**Status.** A run is a sequence of steps (convention §9). The status names
+the step that the run is at or the step that ended it.
+
+| Step | In progress | Ended without success |
+|---|---|---|
+| Deploy | `Deploying` | `Deploy failed` |
+| Launch | `Starting` | `Launch failed` |
+| Execution | `Pending`, `Running`, `Cancelling` | `Failed`, `Cancelled` |
+| Postprocess | `Postprocessing` | `Postprocess failed` |
+| Report | `Reporting` | `Report failed` |
+
+`Completed` means that the execution finished successfully and the next
+step has not started. `Succeeded` means that the report, the last step,
+succeeded.
+
+- A step that fails ends the run. cocoa runs no later step.
+- `Failed` means that the execution of the experiment failed. cocoa runs no
+  postprocess, no report and no mail for such a run. The run's `error` has
+  the reason that the poll script gave, or null when the script gave none.
+- Each other failure status means that a step cocoa ran failed. The run's
+  `error` has the diagnostic.
+- A campaign run that settled reads the first step in the table above that
+  failed in any of its members (convention §9.1). `Failed` thus means that
+  a member's execution failed. `Report failed` can be a member's report or the
+  campaign's own report. `Member missing` means that cocoa cannot find a
+  member's run (convention §9.2).
+
 **Local files**
 
 `GET /help` describes each route. Detail responses include file paths
@@ -130,6 +157,7 @@ under `location`. The Agent reads these files directly from disk.
 | `record` | Path to `run.json` |
 | `report` | Plain-text report if present, otherwise the HTML report, or null when unavailable |
 | `attachments` | Attachment directory or null |
+| `data` | Postprocess data directory of a job run, or null when the run has no data (convention §7.9) |
 | `members` | Path to the campaign's `members.json`, created for aggregation |
 
 When both report formats exist, they share the same basename (§11).
@@ -155,13 +183,40 @@ The Human can start a viewer with **Visualize** (§7.7). The Agent reads
 the report and attachments directly. The socket exposes no viewer command.
 
 The fields `report_running` and `report_locked` indicate whether generation
-is in progress or the report is locked. A failed job retains status
-`Failed` during and after report generation (§7.3.1).
+is in progress or the report is locked. `report_running` is true while
+the status is `Completed`, `Postprocessing` or `Reporting`.
+
+**Postprocess**
+
+A run of a job that declares `[postprocess]` (convention §7.9) has these
+fields in `GET /jobs/{name}`. For a job without the script, `postprocess`
+and `location.data` are null.
+
+| Field | Contents |
+|---|---|
+| `postprocess.at` | When the last postprocess ended, or null |
+| `postprocess.error` | The diagnostic of the last postprocess when it failed, otherwise null |
+| `postprocess.data_at` | When the data in `location.data` were written, or null when the run has no data |
+| `location.data` | The data directory. The Agent reads the files directly from disk. |
+
+A `postprocess.error` beside a `data_at` means that the last postprocess
+failed and the data are the output of an earlier one. A run reads
+`Postprocess failed` after a failed postprocess, and its `error` has the same
+diagnostic. An accepted regeneration changes the status and clears `error`.
+`postprocess.error` stays until a postprocess succeeds.
+
+For a run that ended before its job declared the script, the three
+`postprocess` values are null.
+
+The status says which step is in progress: `Postprocessing` or `Reporting`.
+For a campaign run, the Agent follows each member under its job.
 
 **Regenerating a report** takes the `Regenerate` button's path, for a job run
 (convention §7.3.2) or a campaign run (§8.3): the report is marked due and the
 refresh tick runs it. The route answers **`202` as soon as the report is due**.
-Generation can take up to the ten-minute report timeout.
+Generation can take up to the ten-minute report timeout. A request with
+`{"postprocess": true}` can also take the postprocess timeout, one hour by
+default.
 
 ```json
 { "run_id": "41", "report_running": true,
@@ -170,29 +225,63 @@ Generation can take up to the ten-minute report timeout.
 ```
 
 Read the route in `follow` until that run's `report_running` is false.
-Check the latest `location.report` and the outcome. A job on the completed
-path reads `Succeeded` or `Error` with its `error`. A failed job stays
-`Failed` and exposes a script failure in `report_error`. A campaign's
-top-level `error` can be null even when its status is `Error`. Read
+Check the latest `location.report` and the outcome. A job run reads
+`Succeeded`, or `Report failed` with its `error`. A campaign's
+top-level `error` can be null even when its status is `Report failed`. Read
 `report.error` in the file at `location.record` for a failure of its own
 report script. Older files may survive a failed regeneration (§11 of the
 convention).
 
 An unknown experiment or run returns `404`. An ineligible run, locked
-report or generation already in progress returns `400`. cocoa does not
+report or generation already in progress returns `400`. A job run is
+eligible when it reads `Succeeded`, `Report failed` or `Postprocess failed`.
+A run that reads `Failed`, `Cancelled`, `Launch failed` or `Deploy failed`
+is not eligible, because its execution did not complete. cocoa does not
 record who requested regeneration (convention §7.3.2).
 The MCP binary has no tool for this route.
 
 For a campaign, `{"members": true}` regenerates the member reports before
 the aggregate report (§8.3). The response is `202` and `report_running`
-covers both stages. The Agent can inspect each member through
+covers both steps. The Agent can inspect each member through
 `GET /jobs/{job}`. An empty body or `{"members": false}` requests only
 the aggregate report.
 
 cocoa returns `400` if a member is ineligible, a required report is
 locked or the request specifies `members: true` for a job. If a member
-report fails after acceptance, the member and campaign show `Error`.
+report fails after acceptance, the member and the campaign show
+`Report failed`.
 The previous campaign report remains unchanged.
+
+**Regenerating with the postprocess.** The optional boolean `postprocess`
+selects the mode for a job that declares `[postprocess]` (convention §7.9).
+
+| Target | Body | cocoa runs |
+|---|---|---|
+| Job run | empty, `{}` or `{"postprocess": false}` | `report` only, on the data the run has |
+| Job run | `{"postprocess": true}` | `postprocess`, then `report` |
+| Campaign run | `{"members": true}` | Each member's `report`, then the campaign's |
+| Campaign run | `{"members": true, "postprocess": true}` | `postprocess` for each member that has one, each member's `report`, then the campaign's |
+
+The default never starts a postprocess. cocoa returns `400` in these cases:
+
+- `postprocess` is not a boolean.
+- `{"postprocess": true}` targets a job without a postprocess script.
+- `{"postprocess": true}` targets a campaign run without `"members": true`.
+- `{"members": true, "postprocess": true}` targets a campaign run of which
+  no member's job has a postprocess script.
+- A report-only request targets a job run that has no data.
+- `{"members": true}` without `postprocess` targets a campaign run of which
+  a member has a postprocess script and no data.
+
+In the last two cases the error names the mode to use. A campaign request
+without `members` runs only the campaign report and has no data requirement.
+
+The `202` response is the same in both modes. Follow `status` and
+`postprocess` in the route in `follow`. After a failed postprocess, cocoa
+runs no report. The earlier data and the earlier report stay on disk. If a
+member postprocess fails, that member reads `Postprocess failed` with
+`postprocess.error` under its job, and the campaign reads
+`Postprocess failed`. The workbench notice identifies the member.
 
 **Locking a report** takes the `Lock` button's path (convention §7.3.3):
 `POST /experiments/{name}/runs/{run_id}/report/lock` with `{"locked": true}`
@@ -242,8 +331,10 @@ A start or cancellation timeout returns `503` (§43.3).
 `cocoa-mcp-server` exposes a subset of the routes over JSON-RPC on stdio.
 The tools are `cocoa_help`, `cocoa_open`, `cocoa_list_jobs`,
 `cocoa_list_campaigns`, `cocoa_job`, `cocoa_campaign`, `cocoa_start`,
-`cocoa_cancel`, `cocoa_lock_report` and `cocoa_send_mail`. Listing open
-workspaces and regenerating reports require direct socket requests.
+`cocoa_cancel`, `cocoa_lock_report`, `cocoa_regenerate_report` and
+`cocoa_send_mail`. `cocoa_regenerate_report` sends the report route's
+request, with `members` and `postprocess` false unless the Agent sets them.
+Listing open workspaces requires a direct socket request.
 
 Each request carries the server's working directory as `X-Cocoa-Directory`
 (§43.4). After a successful `cocoa_open`, the requests carry the directory that

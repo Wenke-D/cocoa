@@ -78,6 +78,57 @@ describe('re-running a report', () => {
     expect(asked).toEqual({ entity_id: CAMPAIGN_FOLDER, run_id: '2' })
   })
 
+  it('asks for the postprocess first only with {"postprocess": true}', async () => {
+    const asked: RerunReportTarget[] = []
+    const rerun = (target: RerunReportTarget) => {
+      asked.push(target)
+      return { ok: true as const }
+    }
+    const route = '/experiments/solver-gpu/runs/1/report'
+    for (const body of ['', '{}', '{"postprocess": false}', '{"postprocess": true}']) {
+      expect((await ask('POST', route, body, undefined, rerun)).status).toBe(202)
+    }
+    const job = { entity_id: FOLDER, run_id: '1' }
+    expect(asked).toEqual([job, job, job, { ...job, postprocess: true }])
+
+    asked.length = 0
+    await ask(
+      'POST',
+      '/experiments/nightly/runs/2/report',
+      '{"members": true, "postprocess": true}',
+      undefined,
+      rerun
+    )
+    await ask(
+      'POST',
+      '/experiments/nightly/runs/2/report',
+      '{"postprocess": true}',
+      undefined,
+      rerun
+    )
+    const campaign = { entity_id: CAMPAIGN_FOLDER, run_id: '2' }
+    expect(asked).toEqual([
+      { ...campaign, members: true, postprocess: true },
+      { ...campaign, postprocess: true }
+    ])
+  })
+
+  it('refuses a postprocess that is not a boolean, and passes on where it does not apply', async () => {
+    const word = await ask('POST', '/experiments/solver-gpu/runs/1/report', '{"postprocess": 1}')
+    expect(word.status).toBe(400)
+    expect(word.json.error).toBe('`postprocess` is true or false')
+
+    const refused = await ask(
+      'POST',
+      '/experiments/solver-gpu/runs/1/report',
+      '{"postprocess": true}',
+      undefined,
+      () => ({ ok: false, message: '`solver-gpu` has no postprocess script' })
+    )
+    expect(refused.status).toBe(400)
+    expect(refused.json.error).toBe('`solver-gpu` has no postprocess script')
+  })
+
   it('refuses members on a job run, and a members that is not a boolean', async () => {
     const job = await ask('POST', '/experiments/solver-gpu/runs/1/report', '{"members": true}')
     expect(job.status).toBe(400)

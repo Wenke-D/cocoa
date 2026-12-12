@@ -35,9 +35,36 @@ At minimum, test:
 12. Report generation changes report state to Available.
 13. Starting a Job while runs are active always succeeds and creates an
     independent run.
-14. A Job run that fails is reported and stays `Failed`; a report script that
-    fails on it records the report's error and leaves it `Failed`, never
-    `Error` (convention §7.3.1).
+14. A Job run whose execution fails ends `Failed`: no postprocess, no report
+    and no mail run for it, and a request to regenerate is refused
+    (convention §7.3.1).
+15. Each step that fails ends the run in its own status: `Deploy failed`,
+    `Launch failed`, `Postprocess failed`, `Report failed` (convention §9).
+16. A settled Campaign run reads the earliest step that failed in any member,
+    and `Member missing` when a member's run cannot be found (convention
+    §9.1, §9.2).
+17. A record with `ERROR` or `ANALYZING` from an earlier version opens with
+    today's statuses (convention §9.3).
+
+For a Job that declares `[postprocess]` (convention §7.9), also test:
+
+18. A Job without `[postprocess]` runs as before, and its scripts get no
+    `--data-dir`.
+19. The first completion runs the postprocess and then the report.
+20. Report-only regeneration does not run the postprocess, also after a
+    close and reopen. On a run with no data, cocoa refuses it.
+21. Regeneration with the postprocess replaces the data. A failed
+    postprocess keeps the earlier data and the earlier report, and no
+    report runs.
+22. After a report failure, report-only regeneration needs no postprocess.
+23. A postprocess that ended before a close does not run again on reopen.
+    One that the close interrupted does.
+24. The three campaign regeneration modes, also on a campaign that mixes
+    jobs with and without a postprocess.
+25. The lock refuses both modes. Mail, Visualize, Save as and deletion keep
+    their rules.
+26. A postprocess in progress does not delay the refresh, the polls or the
+    reports of other runs.
 
 ## 37.2 Route Tests
 
@@ -99,7 +126,7 @@ that does not await yet is not a defect.
 
 ## 37.5 What the suites actually cover
 
-`npm test` — vitest, about 350 cases, under a minute, no mocks of the filesystem or of
+`npm test` — vitest, about 450 cases, about 90 seconds, no mocks of the filesystem or of
 `child_process`: every scenario writes real folders and real executable
 scripts into a temp directory and lets the engine spawn them.
 
@@ -110,7 +137,7 @@ config, since the modules they reach live in a window.
 
 | Directory                       | Covers                                                                                                                                                                                                                                       |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tests/main/engine/`            | The engine end to end over the fixture folders: each job and campaign operation, the check, deploy and per-job gate (§7.5, §7.6), runs read once at first sight, the scan, names and kinds, a closed engine, deletion (§12.1), launches in flight, the refresh tick, and the polls and reports that the tick does not wait for (§27.3). |
+| `tests/main/engine/`            | End-to-end tests with fixture folders cover job and campaign operations, checks, deployments and per-job locking (§7.5, §7.6), workspace scans, initial run loading, experiment names and kinds, shutdown, deletion (§12.1), pending launches, refreshes and asynchronous polling, postprocessing and reporting (§27.3). `job/postprocess.test.ts` and `data_dir.test.ts` cover the optional postprocess step (convention §7.9). |
 | `tests/main/bridge/`            | What the renderer can ask for (`operations.ts`), the refresh gate, the world diff (`sync.ts`) and which failures are worth a notice.                                                                                                        |
 | `tests/main/agent/`             | The agent interface (§43), every route over a real Unix socket with a real HTTP client.                                                                                                                                                    |
 | `tests/main/workspace/`         | Which directories may open side by side, which workspace a request is for, and the directories on a command line.                                                                                                                           |
@@ -125,7 +152,11 @@ caching, so a lost reactive notification passes every assertion there. That
 failure mode is caught where it shows, by the drive scenarios.
 
 The fixture experiment folders are **real folders in the repository**:
-`tests/fixtures/job` and `tests/fixtures/campaign` (see their README). Tests copy
+`tests/fixtures/job` and `tests/fixtures/campaign` (see their README).
+`tests/fixtures/postprocess` holds two scripts that `postprocess_job_folder`
+copies over a `job` copy to give it a `[postprocess]`: the postprocess
+answers from `postprocess-state`, `postprocess-value` and `postprocess-hold`
+files and counts its invocations in `postprocesses`. Tests copy
 one per scenario and rename it in the copy, so one folder serves twenty-odd
 cases. The `job` fixture answers from a `poll-state`/`report-state` file and
 the `campaign` fixture plans from a `plan-lines` file, so most tests change
@@ -133,11 +164,11 @@ behaviour by writing data, not by rewriting a script; a test whose _subject_
 is a broken script still overwrites that one script in its copy. They sit
 beside the suites rather than in `examples/`, which is a library to be shown,
 not apparatus: `tests/example-library.test.ts` walks `examples/` expecting the
-four demonstration experiments.
+five demonstration experiments.
 
 `tests/support/` holds the helpers, one file per kind: temp dirs, files,
-fixtures (`job_folder`, `campaign_folder`, `plan_lines`), the engine
-(`settle`), run paths, and the agent's socket harness. Two things they are
+fixtures (`job_folder`, `postprocess_job_folder`, `campaign_folder`,
+`plan_lines`), the engine (`settle`, `refresh_to_rest`), run paths, and the agent's socket harness. Two things they are
 careful about, both of which bite otherwise: temp dirs are `realpath`-ed (on
 macOS `/var` is a symlink and the engine keys state by the canonical path),
 and `hand_edit` pushes the file's mtime forward so a simulated hand-edit is

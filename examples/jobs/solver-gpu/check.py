@@ -11,7 +11,15 @@ import json
 import os
 
 here = os.path.dirname(os.path.abspath(__file__))
-TERMINAL = {"SUCCEEDED", "FAILED", "CANCELLED", "ERROR"}
+TERMINAL = {
+    "SUCCEEDED",
+    "FAILED",
+    "CANCELLED",
+    "DEPLOY_FAILED",
+    "LAUNCH_FAILED",
+    "POSTPROCESS_FAILED",
+    "REPORT_FAILED",
+}
 
 
 def read(path):

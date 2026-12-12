@@ -32,10 +32,10 @@ export interface RunRecord {
   history: StatusChange[]
   /** The script's free-text reason, kept while the run is `FAILED` or `UNREACHABLE`. */
   reason?: string
-  /** Why the run is `ERROR`. */
+  /** Why a step cocoa ran failed: the output that left the run at a `*_FAILED` status (§9). */
   error?: string
-  /** A `FAILED` run's report, which runs beside its status (§7.3.1). */
-  report?: RunReport
+  /** The run's last postprocess and the data it has, for a job that has one (§7.9). */
+  postprocess?: RunPostprocess
   /** What `check` answered at the start, and the deploy it led to (§7.5). */
   deploy?: RunDeploy
   origin: RunOrigin
@@ -110,17 +110,15 @@ export interface CampaignReport {
 }
 
 /**
- * A `FAILED` run's report (§7.3.1), in the campaign report's shape. The healthy
- * path keeps its report on the status axis (§11) and never writes this.
- * `{ attempted: false }` is written with `FAILED` itself — the report is owed
- * — and `at`, with `error` when the script failed, once it has run. A run
- * recorded `FAILED` without it predates the rule and owes nothing.
+ * A run's last postprocess (§7.9), with the data beside it. `at`, with
+ * `error` when the script failed, is the last attempt's outcome. `data_at` is
+ * when the data in `runs/<run_id>/data/` was written: it outlives a later
+ * attempt that fails, and is absent while the run has no data.
  */
-export type RunReport = CampaignReport
-
-/** Whether a `FAILED` run's report is owed or in flight (§7.3.1). */
-export function report_owed(record: RunRecord): boolean {
-  return record.report?.attempted === false
+export interface RunPostprocess {
+  at?: string
+  error?: string
+  data_at?: string
 }
 
 /** A campaign run's `runs/<id>/run.json` (§8.2). Its status is derived on every read, never stored. */
@@ -154,6 +152,8 @@ export interface CampaignMembersFileMember {
   report: string
   /** The absolute path of the member's report attachment directory, or `null` when its report attached nothing. */
   attachments: string | null
+  /** The absolute path of the member's postprocess data directory, or `null` when it has no data (§7.9). */
+  data: string | null
 }
 
 /** The `members.json` written for a campaign's report script, so it never goes looking (§8.3). */

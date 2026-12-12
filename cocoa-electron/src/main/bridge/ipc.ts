@@ -11,7 +11,9 @@ import type {
   BootstrapPayload,
   CancelResult,
   CancelTarget,
+  DataTarget,
   OpenAttachmentsResult,
+  OpenDataResult,
   OpenFolderResult,
   ReplaceTarget,
   ReportResult,
@@ -174,8 +176,19 @@ export function register_ipc(): void {
     }
   )
 
-  // The person names where the copy goes, a new folder suggested in their
-  // home; nothing is written until they have said so.
+  // The data are the file manager's to show too, where they lie: nothing is
+  // copied to be looked at.
+  ipcMain.handle('cocoa:open_data', async (event, target: DataTarget): Promise<OpenDataResult> => {
+    const location = operations.data_location(workspace_of(event).engine, target)
+    if (!location.ok) {
+      return location
+    }
+    const error = await shell.openPath(location.dir)
+    return error === '' ? { ok: true } : { ok: false, message: error }
+  })
+
+  // The person names the copy, a name suggested in their home; nothing is
+  // written until they have said so.
   ipcMain.handle(
     'cocoa:save_report',
     async (event, target: SaveReportTarget): Promise<SaveReportResult> => {

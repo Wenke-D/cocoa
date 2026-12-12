@@ -9,7 +9,7 @@ import { cleanup_temp_dirs, temp_dir } from '../../support/temp_dir'
 afterEach(cleanup_temp_dirs)
 
 describe('a deploy that fails', () => {
-  it('moves the run to ERROR with the script’s output, and raises it', async () => {
+  it('ends the run DEPLOY_FAILED with the script’s output, and raises it', async () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'solver')
     const cocoa = engine(dir)
@@ -20,7 +20,7 @@ describe('a deploy that fails', () => {
     expect(await settle(cocoa)).toEqual(['`./deploy.sh` exited 1: deploy broke'])
 
     const record = cocoa.job(job).runs.record(run_id)
-    expect(record.status).toBe('ERROR')
+    expect(record.status).toBe('DEPLOY_FAILED')
     expect(record.submission_id).toBe('')
     expect(record.error).toBe('deploy failed: `./deploy.sh` exited 1: deploy broke')
     expect(record.deploy).toMatchObject({ check: 'STALE', error: 'deploy broke' })
@@ -30,7 +30,7 @@ describe('a deploy that fails', () => {
 })
 
 describe('a deploy cocoa did not see through', () => {
-  it('is an ERROR at the next session’s first tick, or at the close', async () => {
+  it('is DEPLOY_FAILED at the next session’s first tick, or at the close', async () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'solver')
     const cocoa = engine(dir)
@@ -43,7 +43,7 @@ describe('a deploy cocoa did not see through', () => {
     const next = engine(dir)
     await refresh_to_rest(next)
     const record = next.job(job).runs.record(run_id)
-    expect(record.status).toBe('ERROR')
+    expect(record.status).toBe('DEPLOY_FAILED')
     expect(record.error).toBe(
       'cocoa closed while the deploy script was running; the run was never launched'
     )
@@ -51,7 +51,7 @@ describe('a deploy cocoa did not see through', () => {
     // And the session that is still holding the deploy, closing, says so on
     // the record itself — and lets the gate go.
     cocoa.close()
-    expect(cocoa.job(job).runs.record(run_id).status).toBe('ERROR')
+    expect(cocoa.job(job).runs.record(run_id).status).toBe('DEPLOY_FAILED')
     expect(cocoa.job(job).runs.record(run_id).error).toBe(
       'cocoa closed before the deploy finished; the run was never launched'
     )

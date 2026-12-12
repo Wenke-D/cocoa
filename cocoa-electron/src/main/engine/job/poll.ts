@@ -22,14 +22,16 @@ export interface PollAnswer {
  * Whether the run is polled (§7.2): the cluster has not said its last word
  * about it. A run whose launch script has not returned yet has no submission
  * id to poll by; it is the launch's business until harvest collects it. Once
- * a poll has said `COMPLETED` the run is the report's: a poll that ran beside
- * the report would write `COMPLETED` back over `ANALYZING`.
+ * a poll has said `COMPLETED` the execution is over and the run belongs to
+ * the steps after it: a poll that ran beside them would write `COMPLETED`
+ * back over `POSTPROCESSING` or `REPORTING`.
  */
 export function pollable(record: RunRecord): boolean {
   return (
     !is_terminal(record.status) &&
     record.status !== 'COMPLETED' &&
-    record.status !== 'ANALYZING' &&
+    record.status !== 'POSTPROCESSING' &&
+    record.status !== 'REPORTING' &&
     record.submission_id !== ''
   )
 }
@@ -109,12 +111,6 @@ export async function poll_run(engine: Engine, job: Job, run_id: number): Promis
   }
   if (record.status !== status) {
     apply_status(record, status, now, reason)
-    // The report a failed run owes is written with the verdict, in one
-    // write: a close before the script lands leaves it owed, and the next
-    // session takes it like an ANALYZING run's (§7.3.1).
-    if (status === 'FAILED') {
-      record.report = { attempted: false }
-    }
     job.runs.write(record)
     answer.changed = status
   }

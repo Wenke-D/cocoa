@@ -5,22 +5,28 @@ import {
   from_poll_word,
   is_active,
   is_cancellable,
+  is_failure,
   is_terminal
 } from '../../../src/main/engine/status'
 import type { Status } from '../../../src/main/engine/status'
 
 const ALL: Status[] = [
+  'DEPLOYING',
+  'DEPLOY_FAILED',
   'STARTING',
+  'LAUNCH_FAILED',
   'PENDING',
   'RUNNING',
-  'COMPLETED',
-  'ANALYZING',
-  'SUCCEEDED',
-  'FAILED',
   'CANCELLING',
-  'CANCELLED',
   'UNREACHABLE',
-  'ERROR'
+  'COMPLETED',
+  'FAILED',
+  'CANCELLED',
+  'POSTPROCESSING',
+  'POSTPROCESS_FAILED',
+  'REPORTING',
+  'REPORT_FAILED',
+  'SUCCEEDED'
 ]
 
 describe('status', () => {
@@ -30,18 +36,38 @@ describe('status', () => {
     }
   })
 
+  // Each step has the word it fails with, and a failed step ends the run (§9).
+  it('ends a run at every failed step, and nowhere in between', () => {
+    const failures: Status[] = [
+      'DEPLOY_FAILED',
+      'LAUNCH_FAILED',
+      'FAILED',
+      'POSTPROCESS_FAILED',
+      'REPORT_FAILED'
+    ]
+    for (const status of ALL) {
+      expect(is_failure(status), status).toBe(failures.includes(status))
+    }
+    expect(ALL.filter(is_terminal).sort()).toEqual([...failures, 'CANCELLED', 'SUCCEEDED'].sort())
+  })
+
   it('cancels only what is still in the cluster', () => {
     for (const status of ['STARTING', 'PENDING', 'RUNNING', 'UNREACHABLE'] as Status[]) {
       expect(is_cancellable(status), status).toBe(true)
     }
     for (const status of [
+      'DEPLOYING',
+      'DEPLOY_FAILED',
+      'LAUNCH_FAILED',
       'COMPLETED',
-      'ANALYZING',
+      'POSTPROCESSING',
+      'POSTPROCESS_FAILED',
+      'REPORTING',
+      'REPORT_FAILED',
       'SUCCEEDED',
       'FAILED',
       'CANCELLING',
-      'CANCELLED',
-      'ERROR'
+      'CANCELLED'
     ] as Status[]) {
       expect(is_cancellable(status), status).toBe(false)
     }

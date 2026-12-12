@@ -1,12 +1,23 @@
 # 11. Reports
 
 For a completed job, report generation follows the sequence
-`COMPLETED` → `ANALYZING` → `SUCCEEDED`. If generation fails, the
-status becomes `ERROR`. Successful regeneration restores `SUCCEEDED`
+`COMPLETED` → `REPORTING` → `SUCCEEDED`. If generation fails, the
+status becomes `REPORT_FAILED`. Successful regeneration restores `SUCCEEDED`
 without rerunning the job (§7.3.2).
 
-A failed job retains status `FAILED`. Its `report` field tracks generation
-separately as pending, generated or failed (§7.3.1).
+A job whose execution failed has no report. Its status stays `FAILED`
+(§7.3.1).
+
+A job that declares `[postprocess]` runs that script before each automatic
+report (§7.9). cocoa puts the output of a successful postprocess in
+`runs/<run_id>/data/`, and the report reads the data there. The data and the report are separate:
+
+- Regeneration in the default mode runs `report` only and leaves the data
+  unchanged.
+- A failed postprocess keeps the data of the last successful one. The run
+  ends in `POSTPROCESS_FAILED`, and cocoa does not run the report.
+- The record field `postprocess` gives the last postprocess outcome in
+  `error` and the time the usable data were written in `data_at`.
 
 A report is `report/<run_id>.txt`, `report/<run_id>.html`, or both. cocoa
 checks that the script exited successfully and at least one file exists.
@@ -16,38 +27,44 @@ Regeneration empties the attachment directory (§7.3) but leaves the
 existing text and HTML in place for the script to overwrite. Update every
 format the script produces. A failed regeneration can leave an older
 report or partial output on disk. Check the latest report outcome before
-using a file. For a `FAILED` job, inspect `report.error` in the record.
-For a completed job, inspect its status and `error`. A campaign keeps
+using a file. For a job, inspect its status and `error`. A campaign keeps
 its own report outcome in `report` (§8.3).
 
-A cancelled job gets no automatic report. A legacy `FAILED` record
-without a `report` field can be reported by hand (§7.3.1).
+A job run that ended `FAILED` or `CANCELLED` gets no report. A report file
+that an earlier version of cocoa wrote for a `FAILED` run stays on disk
+(§9.3).
 
-## 11.1 Which format, for what
+## 11.1 Report formats and attachments
 
-The two formats are for two kinds of reading, and the run's page treats them
-so (screens §17.5):
+cocoa accepts either format or both. The experiment's report script
+determines the content. The Agent follows the [report design
+guidelines](../../manual/authoring.md#8-what-a-report-should-say) when
+writing job and campaign scripts.
 
-- **Plain text is the quick answer** — a verdict, a few numbers, what someone
-  checks at a glance. It is shown on the run's page as it is, with no page to
-  open in between; past a dozen lines or so it scrolls inside its box, so keep
-  it short.
-- **HTML is the long read** — the analysis, its tables and plots, what someone
-  sits down with. It is one button away: `Open` shows it in the app's report
-  viewer (screens §20), rendered in a sandboxed frame, its source one click
-  further for search and copy.
-- **Both**: the text is the verdict — did the checks pass, is the number
-  within bounds — and the HTML is the reading behind it. The text is on the
-  page, `Open` beside it.
+| File | How the Human reads it |
+|---|---|
+| `report/<run_id>.txt` | The run page displays the text directly, with scrolling after about twelve lines (screens §17.5). |
+| `report/<run_id>.html` | **Open** displays the HTML in a sandboxed frame in the report viewer (screens §20). |
+| Both | The run page displays the text and provides **Open** for the HTML. |
 
-A report that only has something to say at length can be HTML alone; one
-with nothing to say at length, text alone.
+A report is self-contained. An HTML report embeds its charts and images in
+the file. It does not link to attachments, to postprocess data or to other
+files of the run. The report viewer displays the HTML alone (screens §20),
+and a copy of the file is a complete report.
 
-Attachments are any kind of file, so they are the system file manager's to
-show: the UI offers to open their directory there. It also offers to save a
-copy of a run's report, files and attachments, into a new folder the person
-picks, outside cocoa's reach.
+**Save as…** copies the report files to a name the Human chooses:
+`<name>.txt`, `<name>.html`, or both. It copies no attachments and no
+postprocess data.
 
-A folder with a `[visualize]` script gets one more action on a reported run:
-`Visualize`, which starts that script on it (§7.7, §8.4) — for whatever
-looking at a run takes beyond reading.
+The script can save measurements and other files under `--attachment-dir`
+(§7.3, §8.3). Attachments are the files behind the report, for use in other
+tools. **Attachments** opens the local directory in the system file
+manager. Each report invocation starts from an empty attachment directory.
+
+Postprocess data stay in `runs/<run_id>/data/` until the run is deleted.
+The **Data** row of the run page opens that directory in the system file
+manager (screens §17.5).
+
+If the experiment declares `[visualize]`, **Visualize** starts the script
+for that run (§7.7, §8.4). The script can open results in an external
+application such as ParaView.

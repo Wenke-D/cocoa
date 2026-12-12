@@ -20,6 +20,8 @@ function empty_report(): RefreshReport {
     poll_changes: [],
     poll_warnings: [],
     poll_errors: [],
+    postprocesses_run: 0,
+    postprocess_errors: [],
     reports_run: 0,
     report_errors: [],
     mail_errors: [],

@@ -29,7 +29,12 @@ export class Runs<R extends { run_id: number }> {
   /** Whether the workspace has closed, after which nothing here is written (§5.3). */
   private readonly closed: () => boolean
 
-  constructor(folder: string, closed: () => boolean) {
+  /** `upgrade` brings a record an older cocoa wrote to today's shape, as it is read. */
+  constructor(
+    folder: string,
+    closed: () => boolean,
+    upgrade: (record: R) => R = (record) => record
+  ) {
     this.folder = folder
     this.closed = closed
     let entries: string[]
@@ -45,7 +50,7 @@ export class Runs<R extends { run_id: number }> {
       const record_path = this.record_path(Number(entry))
       try {
         const text = fs.readFileSync(record_path, 'utf8')
-        this.slots.set(Number(entry), { record: JSON.parse(text) as R, error: null })
+        this.slots.set(Number(entry), { record: upgrade(JSON.parse(text) as R), error: null })
       } catch (cause) {
         this.slots.set(Number(entry), {
           record: null,

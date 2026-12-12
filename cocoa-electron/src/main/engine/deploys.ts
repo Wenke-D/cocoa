@@ -98,7 +98,7 @@ export class Deploys {
   /**
    * Collects the deploys that have finished since the last look (§7.6). A
    * deploy that exited 0 launches every run waiting on it, as a start would
-   * have; one that failed moves them all to `ERROR` with its output, since
+   * have; one that failed moves them all to `DEPLOY_FAILED` with its output, since
    * none of them was ever launched. Either way the gate opens afterwards.
    */
   async harvest(): Promise<EngineError[]> {
@@ -158,7 +158,7 @@ export class Deploys {
         this.engine.in_flight.track(deploy.path, waiting.run_id, waiting.script, running)
       } catch (cause) {
         const failure = EngineError.io(deploy.path, cause)
-        this.mark_error(deploy.path, waiting.run_id, failure.message)
+        this.mark_failed(deploy.path, waiting.run_id, 'LAUNCH_FAILED', failure.message)
         errors.push(failure)
       }
     }
@@ -174,17 +174,29 @@ export class Deploys {
       output
     )
     for (const waiting of deploy.waiting) {
-      this.mark_error(deploy.path, waiting.run_id, `deploy failed: ${failure.message}`, output)
+      this.mark_failed(
+        deploy.path,
+        waiting.run_id,
+        'DEPLOY_FAILED',
+        `deploy failed: ${failure.message}`,
+        output
+      )
     }
     return failure
   }
 
-  /** Moves a run that never launched to `ERROR`, saying why. */
-  private mark_error(path: string, run_id: number, error: string, deploy_error?: string): void {
+  /** Ends a run that never launched at the step that failed it, saying why. */
+  private mark_failed(
+    path: string,
+    run_id: number,
+    status: 'DEPLOY_FAILED' | 'LAUNCH_FAILED',
+    error: string,
+    deploy_error?: string
+  ): void {
     try {
       const runs = this.engine.job(path).runs
       const record = runs.record(run_id)
-      apply_status(record, 'ERROR', now_stamp())
+      apply_status(record, status, now_stamp())
       record.error = error
       if (record.deploy !== undefined) {
         record.deploy.at = now_stamp()
@@ -201,15 +213,16 @@ export class Deploys {
   /**
    * The way a closing cocoa leaves its deploys (§10): the close waits for
    * nothing. The script is killed and every run waiting on it marked
-   * `ERROR` now — none of them was launched, and nothing will launch them.
+   * `DEPLOY_FAILED` now — none of them was launched, and nothing will launch them.
    */
   abandon(): void {
     for (const deploy of this.deploying) {
       deploy.running.kill()
       for (const waiting of deploy.waiting) {
-        this.mark_error(
+        this.mark_failed(
           deploy.path,
           waiting.run_id,
+          'DEPLOY_FAILED',
           'cocoa closed before the deploy finished; the run was never launched'
         )
       }

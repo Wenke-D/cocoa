@@ -39,11 +39,11 @@ function job_run(id: string, extra: Partial<JobRun> = {}): JobRun {
     query_health: 'Healthy',
     last_successful_query: '2026-08-19T10:00:03.000+02:00',
     report: 'Missing',
-    report_error: null,
     report_rerunnable: false,
     report_locked: false,
     attachments: 0,
     visualizable: false,
+    postprocess: null,
     mail: null,
     deploy: null,
     error: null,
@@ -140,9 +140,9 @@ describe('sentences_of', () => {
     expect(
       told(world, { kind: 'job-run-upserted', run: job_run('0', { status: 'Succeeded' }) })
     ).toEqual(['solver · 0 · Succeeded · good'])
-    const failed = job_run('0', { status: 'Error', error: 'launch script exited 2' })
+    const failed = job_run('0', { status: 'Launch failed', error: 'launch script exited 2' })
     expect(told(world, { kind: 'job-run-upserted', run: failed })).toEqual([
-      'solver · 0 · Error · bad'
+      'solver · 0 · Launch failed · bad'
     ])
     expect(
       told(world, { kind: 'job-run-upserted', run: job_run('0', { status: 'Cancelling' }) })
@@ -150,7 +150,7 @@ describe('sentences_of', () => {
   })
 
   it('tells a report that landed — with the status it landed with, in one pass', () => {
-    const world = world_with([job_run('0', { status: 'Analyzing' })])
+    const world = world_with([job_run('0', { status: 'Reporting' })])
     const done = job_run('0', {
       status: 'Succeeded',
       report: { Available: { files: [{ format: 'PlainText', text_bytes: 12 }] } }

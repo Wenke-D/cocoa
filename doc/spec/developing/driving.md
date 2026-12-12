@@ -11,7 +11,9 @@ live in `scripts/scenarios/` and are plain modules exporting
 Scenarios that exist today: `agent.mjs`, `campaign-child.mjs`,
 `cancel-campaign.mjs`, `cancel.mjs`, `deploy.mjs`, `empty-states.mjs`,
 `events.mjs`, `gallery.mjs`, `history.mjs`, `mail.mjs`, `notice.mjs`, `open-folder.mjs`,
-`persistence.mjs`, `regenerate-campaign.mjs`, `report.mjs`, `rerun-call.mjs`.
+`persistence.mjs`, `postprocess.mjs`, `regenerate-campaign.mjs`, `report.mjs`,
+`rerun-call.mjs`. `postprocess.mjs` adds a `[postprocess]` script to its copy of
+`solver-gpu`, because the library has no job with one.
 `agent.mjs` needs the MCP binary (`cargo build` in `cocoa-mcp/`), and
 `empty-states.mjs` needs `COCOA_BOOTSTRAP_DELAY_MS=2500`. `mail.mjs` starts a
 stand-in for Resend and points the app at it with `COCOA_RESEND_URL`, so it

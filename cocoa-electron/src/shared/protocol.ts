@@ -75,6 +75,9 @@ export interface RerunReportTarget {
   run_id: string
   /** A campaign run's members' reports first, then its own (convention §8.3). */
   members?: boolean
+  /** The postprocess first (convention §7.9): a job run's own, or with
+   * `members`, that of each member whose job has one. */
+  postprocess?: boolean
 }
 
 /** Accepted means due: the report runs on the next tick, and the world says
@@ -106,7 +109,8 @@ export interface SaveReportTarget {
 }
 
 export type SaveReportResult =
-  | { ok: true; path: string }
+  /** The report files written: the `.txt`, the `.html`, or both. */
+  | { ok: true; paths: string[] }
   /** `cancelled` is not a failure: closing the dialog saves nothing, and says nothing. */
   | { ok: false; cancelled: boolean; message: string }
 
@@ -117,6 +121,14 @@ export interface AttachmentsTarget {
 }
 
 export type OpenAttachmentsResult = { ok: true } | { ok: false; message: string }
+
+/** Which job run's postprocess data to open in the system file manager. */
+export interface DataTarget {
+  entity_id: string
+  run_id: string
+}
+
+export type OpenDataResult = { ok: true } | { ok: false; message: string }
 
 /** Which run to open the experiment's `[visualize]` script on. */
 export interface VisualizeTarget {

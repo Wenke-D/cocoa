@@ -11,6 +11,7 @@ import type {
   AttachmentsTarget,
   CancelResult,
   CancelTarget,
+  DataTarget,
   ReplaceTarget,
   ReportResult,
   ReportTarget,
@@ -30,6 +31,7 @@ import type {
   VisualizeTarget
 } from '@shared/protocol'
 import { attachment_count, attachment_dir } from '../engine/attachments'
+import { data_count, data_dir } from '../engine/data_dir'
 import type { Engine } from '../engine/engine'
 import type { EngineError } from '../engine/errors'
 import { copy_report } from '../engine/report_copy'
@@ -163,7 +165,8 @@ export function delete_run(engine: Engine, target: DeleteTarget): DeleteResult {
 
 /**
  * Regenerates a job run's or a campaign run's report by hand (convention
- * §7.3.2, §8.3), or a campaign run's members' reports and then its own.
+ * §7.3.2, §8.3), or a campaign run's members' reports and then its own, each
+ * with the postprocess first when the target asks for it (convention §7.9).
  * Accepted means the report is due — the run reads `Generating` — not that
  * it ran: the refresh tick runs it, and its outcome arrives the way an
  * automatic report's does.
@@ -173,10 +176,11 @@ export function rerun_report(engine: Engine, target: RerunReportTarget): RerunRe
     if (!/^\d+$/.test(target.run_id)) {
       return { ok: false, message: `\`${target.run_id}\` is not a run id` }
     }
+    const postprocess = target.postprocess === true
     if (target.members === true) {
-      engine.request_members_report(target.entity_id, Number(target.run_id))
+      engine.request_members_report(target.entity_id, Number(target.run_id), postprocess)
     } else {
-      engine.request_report(target.entity_id, Number(target.run_id))
+      engine.request_report(target.entity_id, Number(target.run_id), postprocess)
     }
     return { ok: true }
   } catch (error) {
@@ -252,8 +256,28 @@ export function attachments_location(
 }
 
 /**
- * Saves a copy of one run's report into `destination`, a directory the
- * person named and that does not exist yet (`engine/report_copy.ts`).
+ * The directory a job run's postprocess data are in (convention §7.9), to
+ * hand to the file manager: refused when the run has none.
+ */
+export function data_location(
+  engine: Engine,
+  target: DataTarget
+): { ok: true; dir: string } | { ok: false; message: string } {
+  if (!engine.has(target.entity_id)) {
+    return { ok: false, message: `there is no experiment at ${target.entity_id}` }
+  }
+  if (!/^\d+$/.test(target.run_id)) {
+    return { ok: false, message: `\`${target.run_id}\` is not a run id` }
+  }
+  if (data_count(target.entity_id, target.run_id) === 0) {
+    return { ok: false, message: `run ${target.run_id} has no postprocess data` }
+  }
+  return { ok: true, dir: data_dir(target.entity_id, target.run_id) }
+}
+
+/**
+ * Saves a copy of one run's report files under `destination`, the name the
+ * person gave (`engine/report_copy.ts`).
  */
 export function save_report(
   engine: Engine,
@@ -271,8 +295,7 @@ export function save_report(
     return { ok: false, cancelled: false, message: `\`${target.run_id}\` is not a run id` }
   }
   try {
-    copy_report(target.entity_id, Number(target.run_id), destination)
-    return { ok: true, path: destination }
+    return { ok: true, paths: copy_report(target.entity_id, Number(target.run_id), destination) }
   } catch (error) {
     return { ok: false, cancelled: false, message: (error as Error).message }
   }

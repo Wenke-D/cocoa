@@ -116,22 +116,22 @@ Report is being generated.
 └──────────────────────────────────────────┘
 [📖 Open]
 Report is missing.
+No report: <reason>.
 Unable to read report: <message>
-Report script failed: <output>
 ```
 
-A report is `.txt`, `.html`, or both, and each is shown for the reading it is
-meant for (convention §11.1). **The plain text is the quick answer, so it is
-on this page**: read when the report lands and shown as it is, monospaced, on
-code's ground, selectable, held to about a dozen lines and scrolling inside
-past that — there is no page to open between a reader and a verdict. **The
-HTML is the long read, so it is one button**: `Open`, with a book icon,
-tooltip `Open the HTML report`, which shows it in the Report Viewer (§20).
-With both, the text is here and `Open` leads the buttons under it. No
-sentence says a report is available: the text, or the button, does. A
-report that landed again — a regenerate passes through `Generating` — is
-read again; an unchanged one is not re-read on every tick. The same row
-appears on a Campaign run's page (§18).
+The run page displays each available report format (convention §11.1).
+
+- **Plain text.** The page displays selectable, monospaced text in a code
+  block. After about twelve lines, the block scrolls vertically.
+- **HTML.** The **Open** button has a book icon and the tooltip
+  `Open the HTML report`. It opens the Report Viewer (§20).
+- **Both.** The page displays the text with **Open** first in the row of
+  buttons below it.
+
+The page reads the report after generation or regeneration and skips
+unchanged reports on subsequent refreshes. Campaign runs use the same
+report row (§18).
 
 When the report attached anything (convention §7.3), an `Attachments`
 button with an open-folder icon follows `Open` and opens the
@@ -149,14 +149,15 @@ each a notice in the error voice. A campaign run's Report row has the same
 button, for the campaign's own script (convention §8.4).
 
 Where the run has a report, `Save as…` follows, with a save icon. It asks
-where in a save dialog, suggesting `<experiment>-run-<id>-report` in the home
-directory, and copies the run's report files and attachments into that new
-folder at the same relative paths they have in the experiment —
-`report/<id>.*` and `runs/<id>/report/attachment/` — so an HTML report's links
-into its attachments still resolve. The copy is the person's: a later
-regenerate or delete leaves it alone. A name that already exists is refused
-rather than written into. Saved, a notice says where; closing the dialog says
-nothing. A campaign run's Report row has the same button.
+for a name in a save dialog and suggests `<experiment>-run-<id>-report` in
+the home directory. It copies the run's report files to that name:
+`<name>.txt`, `<name>.html`, or both. A `.txt` or `.html` that the person
+typed is the end of the name. A report is self-contained (convention §11.1),
+so `Save as…` copies no attachments and no postprocess data. The copy is the
+person's: a later regenerate or delete leaves it alone. If one of the files
+already exists, cocoa refuses the save and writes nothing. Saved, a notice
+names the files. Closing the dialog says nothing. A campaign run's Report
+row has the same button.
 
 Where the run has a report, or a locked one, a `Lock` toggle follows: `Lock`
 with an open padlock while the report is unlocked, `Locked` with a closed one,
@@ -168,8 +169,9 @@ same toggle, for the campaign's own report.
 
 The row's last action is `Regenerate`, a secondary button with a
 counter-clockwise arrow, on every job run whose `report_rerunnable` is true —
-`Succeeded`, `Failed`, an `Error` its report left, a `Completed` one not yet
-taken — and absent otherwise, including while the report is `Generating`.
+`Succeeded`, `Report failed` or `Postprocess failed` — and absent otherwise,
+including while the report is `Generating` and for a run whose execution did
+not complete.
 It asks nothing first: a re-run only replaces a file the script will write
 again. Pressed, it is busy (`Regenerating…`) until the engine answers, which is
 at once; by then the report is due, and the row reads `Report is being
@@ -210,13 +212,13 @@ line under it saying what it does:
                │ Campaign only                        │
                │   Re-run the campaign's report on    │
                │   the members' reports as they are   │
-               │ Members, then campaign…              │
+               │ Member reports, then campaign…       │
                │   Re-run all 24 member reports       │
                │   first, then the campaign's         │
                └──────────────────────────────────────┘
 ```
 
-`Campaign only` is the face's own action. `Members, then campaign…`
+`Campaign only` is the face's own action. `Member reports, then campaign…`
 re-runs every member's report and then the campaign's (convention §8.3); it
 touches every run of the fan-out, so it asks first (§16.5). The split button
 is there whenever either depth is on offer (`report_rerunnable`,
@@ -232,11 +234,80 @@ then `Report is being generated.`, with no button. A refusal is a notice in
 the error voice; a member's report that fails stops it there, with a notice
 naming the member, and the campaign's report is left as it was.
 
-Job runs and a campaign's calls keep the plain `Regenerate`: their reports
-have no members.
+When a member's job has a `[postprocess]` script, the menu has a third
+item, `Member postprocessing and reports, then campaign…` (convention §8.3).
+Its second line counts the members that have a postprocess when not all
+have one. It asks first (§16.5). A campaign of which no member has a
+postprocess shows the two items above and nothing else. When a member has a
+postprocess and no data, `Member reports, then campaign…` is disabled, and
+its second line names the member run and the third item.
 
-A `Failed` run's report is shown exactly as a succeeded run's: the same
-buttons, the same viewer. When its script failed, the row says
-`Report script failed:` and the captured output, in the error colour, in
-place of the state — or under the buttons, if the script wrote a file before
-it failed. The status pill stays `Failed` throughout (§10.2).
+Job runs and a campaign's calls keep the plain `Regenerate` when their job
+has no `[postprocess]` script: their reports have no members.
+
+**A run of a job with a `[postprocess]` script** (convention §7.9) has two
+additions.
+
+A `Data` row precedes the Report row:
+
+```text
+Data      Written 2026-12-12 10:15 · 3 items   [📂 Open]
+          Postprocess failed 2026-12-12 11:40: <output>
+```
+
+- The first line gives when the data were written and the number of entries
+  in the data directory. It reads `No data yet.` before the first
+  postprocess ends and `No data.` after a postprocess that left none.
+- `Open`, with an open-folder icon, opens the data directory in the system
+  file manager. The app does not show or copy the data.
+- While the postprocess runs, the row shows a spinner and
+  `Postprocess is running.` before the first line. The Report row reads
+  `Postprocess is running. The report follows it.`
+- After a failed postprocess, a second line in the error colour gives the
+  time and the script output. The first line still describes the data of the
+  last successful postprocess. When the output is also the run's error, the
+  second line gives only the time.
+
+`Regenerate` is a split button, as on a campaign run:
+
+```text
+[↺ Regenerate|▾]
+               ┌──────────────────────────────────────┐
+               │ Report only                          │
+               │   Run the report script again on     │
+               │   the data the run has               │
+               │ Postprocess and report               │
+               │   Run the postprocess again, then    │
+               │   the report on its new data         │
+               └──────────────────────────────────────┘
+```
+
+`Report only` is the face's own action, and the default. It never starts
+the postprocess. On a run that has no data, the face and that item are
+disabled, and the reason names the second item. `Postprocess and report`
+asks nothing first. The lock disables the face and both items. Neither
+button shows while the postprocess or the report is in progress.
+
+A run whose execution did not complete has no report (convention §7.3.1).
+Its Report row gives the reason and has no `Regenerate`. This applies to a
+run that reads `Failed`, `Cancelled`, `Launch failed` or `Deploy failed`.
+A run that reads `Postprocess failed` or `Report failed` with no report on
+disk also gives the reason, and it keeps `Regenerate`.
+
+| Status | Report row |
+|---|---|
+| `Deploy failed` | `No report: the deploy failed.` |
+| `Launch failed` | `No report: the launch failed.` |
+| `Failed` | `No report: the execution failed.` |
+| `Cancelled` | `No report: the run was cancelled.` |
+| `Postprocess failed` | `No report: the postprocess failed.` |
+| `Report failed` | `No report: the report script failed.` |
+| `Member missing`, a campaign run only | `No report: a member run is missing.` |
+
+`Report is missing.` is only for a run that is due a report and has no
+file on disk, such as a `Succeeded` run whose report file was deleted. A
+campaign run's Report row uses the same sentences (§18).
+
+When a script cocoa ran failed, the status pill names the
+step, and the `Error` row shows the captured output (§10.2). For a `Failed`
+run, the `Error` row shows the reason that the poll script gave.

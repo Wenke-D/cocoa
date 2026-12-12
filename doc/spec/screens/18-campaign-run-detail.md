@@ -19,7 +19,9 @@ Do not show a current Job. Nothing is sequenced, so no call is "current".
 
 As built, the facts under the header carry the campaign's own Report row,
 the one of §17.5, whose `Regenerate` is a split button: the campaign's report
-alone, or every member's report first (§17.5, convention §8.3).
+alone, or every member's report first (§17.5, convention §8.3). When a
+member's job has a `[postprocess]` script, a third item runs the members'
+postprocessing before their reports.
 
 ## 18.2 Progress Summary
 
@@ -93,8 +95,8 @@ Sort by `Call` index by default. Sorting by status or duration is P1.
 Clicking a row opens Campaign Child-Run Detail.
 
 **Running a call again.** A row's context menu has the history's two actions
-(§22.6), for a call that did not succeed — its run `Failed`, `Cancelled` or
-`Error`, and finished. Each starts a new run of the call's job that takes the
+(§22.6), for a call that did not succeed — its run finished in any status
+except `Succeeded`. Each starts a new run of the call's job that takes the
 call's place in this campaign run (convention §8.5):
 
 - **Start over** starts it at once with exactly the call's values; the

@@ -10,7 +10,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { now_stamp } from '../src/main/engine/record'
-import { engine, poll_job, settle } from './support/engine'
+import { engine, poll_job, refresh_to_rest, settle } from './support/engine'
 import { hand_edit } from './support/files'
 import { EXAMPLES_ROOT } from './support/fixtures'
 import { record_path } from './support/run_paths'
@@ -53,7 +53,7 @@ describe('bundled example library', () => {
 
     const solver = path.join(root, 'jobs/solver-gpu')
     const campaign = path.join(root, 'campaigns/nightly-benchmark')
-    expect(cocoa.jobs()).toHaveLength(3)
+    expect(cocoa.jobs()).toHaveLength(4)
     expect(cocoa.campaigns()).toHaveLength(1)
 
     // A healthy job lifecycle through the first polls. Nothing is deployed
@@ -99,10 +99,10 @@ describe('bundled example library', () => {
     expect(cocoa.job(solver).runs.all()).toHaveLength(before)
   })
 
-  // The failing example is the other half of the library's point: a run that
-  // ends FAILED, carrying the cluster's reason, and a report that says where
-  // it broke — the run staying FAILED (§7.3.1).
-  it('carries a failing job to FAILED with the cluster reason, and reports it', async () => {
+  // The failing example is the other half of the library's point: a run whose
+  // execution fails ends FAILED, carrying the cluster's reason, and no later
+  // step runs for it (§9).
+  it('carries a failing job to FAILED with the cluster reason, and runs no report', async () => {
     const root = example_library()
     const cocoa = engine(root)
     const failing = path.join(root, 'jobs/failing-solver')
@@ -130,13 +130,47 @@ describe('bundled example library', () => {
     expect(polled.status).toBe('FAILED')
     expect(polled.reason).toContain('convergence stalled')
 
-    await cocoa.report_run(failing, run_id, 'auto')
-    const reported = cocoa.job(failing).runs.record(run_id)
-    expect(reported.status).toBe('FAILED')
-    expect(reported.report).toMatchObject({ attempted: true })
-    expect(reported.report?.error).toBeUndefined()
-    const text = fs.readFileSync(path.join(failing, 'report', `${run_id}.txt`), 'utf8')
-    expect(text).toContain('Diagnosis: the run failed.')
-    expect(text).toContain('convergence stalled')
+    const tick = await refresh_to_rest(cocoa)
+    expect(tick.reports_run).toBe(0)
+    expect(cocoa.job(failing).runs.record(run_id).status).toBe('FAILED')
+    expect(fs.existsSync(path.join(failing, 'report', `${run_id}.txt`))).toBe(false)
   })
+
+  // The postprocess example is the step between the execution and the report
+  // (§7.9): a postprocess that fails ends the run there, with no data and no
+  // report, and asking for the postprocess again carries the run to both.
+  it('carries the postprocess job to its data and report, past a postprocess that failed', async () => {
+    const root = example_library()
+    const cocoa = engine(root)
+    const job = path.join(root, 'jobs/postprocess-solver')
+
+    const run_id = await cocoa.start_job(job, { nodes: '4' }, { reduce: 'fail-once' }, 'human')
+    expect(await settle(cocoa)).toEqual([])
+
+    // The mock completes once the run is 10 s old, by the record on disk.
+    const record = cocoa.job(job).runs.record(run_id)
+    record.history[0].at = now_stamp(new Date(Date.now() - 60_000))
+    hand_edit(record_path(job, run_id), JSON.stringify(record, null, 2))
+    cocoa.reconcile()
+
+    expect((await poll_job(cocoa, job)).changed).toEqual([[run_id, 'COMPLETED']])
+    await refresh_to_rest(cocoa)
+    const failed = cocoa.job(job).runs.record(run_id)
+    expect(failed.status).toBe('POSTPROCESS_FAILED')
+    expect(failed.error).toContain('the reduction ran out of scratch space')
+    expect(fs.existsSync(path.join(job, 'runs', String(run_id), 'data'))).toBe(false)
+    expect(fs.existsSync(path.join(job, 'report', `${run_id}.txt`))).toBe(false)
+
+    cocoa.request_report(job, run_id, true)
+    await refresh_to_rest(cocoa)
+    expect(cocoa.job(job).runs.record(run_id).status).toBe('SUCCEEDED')
+    const data = path.join(job, 'runs', String(run_id), 'data')
+    expect(fs.readdirSync(data).sort()).toEqual(['residuals.csv', 'summary.json'])
+    expect(fs.readFileSync(path.join(job, 'report', `${run_id}.txt`), 'utf8')).toMatch(
+      /^PASS {2}residual 1\.1e-07 < tolerance 1e-06 after 2000 steps\n {6}data reduced /
+    )
+    expect(
+      fs.existsSync(path.join(job, 'runs', String(run_id), 'report', 'attachment', 'residuals.csv'))
+    ).toBe(true)
+  }, 40_000)
 })

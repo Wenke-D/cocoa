@@ -8,7 +8,9 @@ import type {
   CancelResult,
   CancelTarget,
   CocoaEvent,
+  DataTarget,
   OpenAttachmentsResult,
+  OpenDataResult,
   OpenFolderResult,
   ReplaceTarget,
   ReportResult,
@@ -50,6 +52,7 @@ declare global {
       lock_report(target: LockReportTarget): Promise<LockReportResult>
       save_report(target: SaveReportTarget): Promise<SaveReportResult>
       open_attachments(target: AttachmentsTarget): Promise<OpenAttachmentsResult>
+      open_data(target: DataTarget): Promise<OpenDataResult>
       visualize(target: VisualizeTarget): Promise<VisualizeResult>
       set_mail(target: MailSwitchTarget): Promise<MailResult>
       send_mail(target: SendMailTarget): Promise<MailResult>

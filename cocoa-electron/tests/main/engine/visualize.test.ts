@@ -4,9 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Engine } from '../../../src/main/engine/engine'
 import type { EngineError } from '../../../src/main/engine/errors'
 import { build_world } from '../../../src/main/engine/world'
-import { engine, poll_job, settle } from '../../support/engine'
+import { engine, poll_job, refresh_to_rest, settle } from '../../support/engine'
 import { exists, read_text, write, write_script } from '../../support/files'
-import { campaign_folder, job_folder } from '../../support/fixtures'
+import { campaign_folder, job_folder, postprocess_job_folder } from '../../support/fixtures'
 import { cleanup_temp_dirs, temp_dir } from '../../support/temp_dir'
 
 afterEach(cleanup_temp_dirs)
@@ -52,7 +52,7 @@ describe('visualize', () => {
     const run_id = await completed_run(cocoa, job)
 
     expect(build_world(cocoa, null).job_runs[job][String(run_id)].visualizable).toBe(false)
-    await cocoa.report_run(job, run_id, 'auto')
+    await cocoa.report_run(job, run_id)
     expect(build_world(cocoa, null).job_runs[job][String(run_id)].visualizable).toBe(true)
 
     const failures: EngineError[] = []
@@ -63,12 +63,29 @@ describe('visualize', () => {
     expect(failures).toEqual([])
   })
 
+  it('adds the data directory for a job that has a postprocess (§7.9)', async () => {
+    const dir = temp_dir()
+    const job = postprocess_job_folder(dir, 'reduced')
+    with_visualize(job)
+    const cocoa = engine(dir)
+    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    await settle(cocoa)
+    write(job, 'poll-state', 'COMPLETED')
+    await refresh_to_rest(cocoa)
+
+    await cocoa.visualize(job, run_id, () => {})
+    expect(await visualized(job)).toBe(
+      `--run ${run_id} --report-dir report --attachment-dir runs/${run_id}/report/attachment ` +
+        `--data-dir runs/${run_id}/data`
+    )
+  })
+
   it('refuses a run with no report, and an experiment with no visualize script', async () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'unviewed')
     const cocoa = engine(dir)
     const run_id = await completed_run(cocoa, job)
-    await cocoa.report_run(job, run_id, 'auto')
+    await cocoa.report_run(job, run_id)
 
     await expect(cocoa.visualize(job, run_id, () => {})).rejects.toThrow(
       '`unviewed` has no visualize script'
@@ -93,7 +110,7 @@ describe('visualize', () => {
     write(job, 'visualize-exit', '3')
     const cocoa = engine(dir)
     const run_id = await completed_run(cocoa, job)
-    await cocoa.report_run(job, run_id, 'auto')
+    await cocoa.report_run(job, run_id)
 
     const failure = await new Promise<EngineError>((resolve) => {
       void cocoa.visualize(job, run_id, resolve)
@@ -108,7 +125,7 @@ describe('visualize', () => {
     fs.rmSync(path.join(job, 'visualize.sh'))
     const cocoa = engine(dir)
     const run_id = await completed_run(cocoa, job)
-    await cocoa.report_run(job, run_id, 'auto')
+    await cocoa.report_run(job, run_id)
 
     await expect(cocoa.visualize(job, run_id, () => {})).rejects.toThrow('ENOENT')
   })
@@ -123,7 +140,7 @@ describe('visualize', () => {
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
     await poll_job(cocoa, job)
-    await cocoa.report_run(job, start.members[0].run_id, 'auto')
+    await cocoa.report_run(job, start.members[0].run_id)
 
     expect(
       build_world(cocoa, null).campaign_runs[campaign][String(start.run_id)].visualizable

@@ -17,7 +17,7 @@ status is its dot alone, ringed in its own wash, leading the row in a narrow
 column of its own with no heading, the run id beside it. Read down that column, the five colours
 are the five outcomes a history is scanned for, and the word is the dot's
 hover text and its accessible label. What the dot does not tell apart — `Failed` from
-`Error`, both red; `Queued`, `Running` and `Cancelling`, all pulsing blue —
+`Report failed` and the other failed steps, all red; `Queued`, `Running` and `Cancelling`, all pulsing blue —
 the detail page does, one click away, as does the Active Runs view for
 anything live.
 
@@ -28,8 +28,11 @@ Deploying     neutral/blue animated or pulsing indicator
 Starting      neutral/blue animated or pulsing indicator
 Pending       muted
 Running       blue
+Postprocessing  blue animated or pulsing indicator
+Reporting     blue animated or pulsing indicator
 Succeeded     green
 Failed        red
+Deploy failed, Launch failed, Postprocess failed, Report failed, Member missing   red
 Cancelling    amber
 Cancelled     gray
 Unknown       amber/question indicator

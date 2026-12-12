@@ -18,6 +18,12 @@ import { failure, json } from './answer'
  * A body of `{"members": true}` asks a campaign run for every member's report
  * first, then its own (§8.3); none, or `false`, for its own alone. The
  * campaign run reads `report_running` through both stages.
+ *
+ * `{"postprocess": true}` asks for the postprocess before the report
+ * (convention §7.9): a job run's own, or with `members`, that of each member
+ * whose job has one. None, or `false`, is the report alone, on the data the
+ * run has. Where it does not apply the workbench refuses it, as it refuses a
+ * report asked for alone on a run with no data.
  */
 export function rerun_report(
   name: string,
@@ -26,13 +32,22 @@ export function rerun_report(
   deps: AgentDeps
 ): AgentResponse {
   let members: unknown
+  let postprocess: unknown
   try {
-    members = (JSON.parse(body === '' ? '{}' : body) as { members?: unknown }).members
+    const asked = JSON.parse(body === '' ? '{}' : body) as {
+      members?: unknown
+      postprocess?: unknown
+    } | null
+    members = asked?.members
+    postprocess = asked?.postprocess
   } catch (error) {
     return failure(400, (error as Error).message)
   }
   if (members !== undefined && typeof members !== 'boolean') {
     return failure(400, '`members` is true or false')
+  }
+  if (postprocess !== undefined && typeof postprocess !== 'boolean') {
+    return failure(400, '`postprocess` is true or false')
   }
 
   const world = deps.current_world()
@@ -54,7 +69,8 @@ export function rerun_report(
   const result = deps.rerun_report({
     entity_id: entity.id,
     run_id,
-    ...(members === true ? { members } : {})
+    ...(members === true ? { members } : {}),
+    ...(postprocess === true ? { postprocess } : {})
   })
   // The workbench's own refusal, unchanged: not eligible, or already running.
   if (!result.ok) {

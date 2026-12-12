@@ -41,7 +41,7 @@ The history row's context menu offers two actions.
 | **Refill** | Opens the launch form with the previous values for review or editing. |
 | **Start over** | Submits the previous values immediately. |
 
-For a campaign member with status `FAILED`, `CANCELLED` or `ERROR`, the
+For a campaign member that ended in any status except `SUCCEEDED`, the
 Human can use the call's context menu to retry that call. Submitting the
 replacement preserves the previous attempt in the job history and leaves
 the other members unchanged.
@@ -64,8 +64,9 @@ check the final status of each affected run.
 
 Closing a workspace stops monitoring. Submitted work can continue on the
 scheduler. On reopening, cocoa resumes polling and generates pending reports.
+Closing also stops a postprocess in progress. cocoa runs it again on reopening.
 Closing during deployment or launch can interrupt the script and leave the
-run in `ERROR`. Closing the last window quits cocoa. The next session
+run in `DEPLOY_FAILED` or `LAUNCH_FAILED`. Closing the last window quits cocoa. The next session
 restores the previous workspaces.
 
 ## Review a report
@@ -76,14 +77,32 @@ the HTML report, with options to search and copy its source.
 **Visualize** starts the experiment's optional viewer.
 
 The Human checks the report for the experiment's result and the measurements
-that support it. If a campaign fails, the individual job reports may identify
-the cause.
+that support it. If a campaign fails, the statuses of its member runs
+identify the member and the step that failed. A run whose execution failed
+has no report. Its page shows the reason that the poll script gave.
 
 ### Regenerate or protect a report
 
-**Regenerate** runs the current report script against an existing run.
-On a campaign, **Members, then campaign…** regenerates the member reports
-first. If any member report fails, cocoa skips the aggregate report.
+**Regenerate** runs the current report script against an existing run. It
+is available for a run that reads `Succeeded`, `Report failed` or
+`Postprocess failed`.
+On a campaign, **Member reports, then campaign…** regenerates the member
+reports first. If any member report fails, cocoa skips the aggregate report.
+
+A job with a postprocess script has a **Data** row on its run page. The row
+shows when the run's data were written, opens the data directory and shows
+the last postprocess failure. For such a run, **Regenerate** has two modes:
+
+- **Report only** is the default. It runs the report on the existing data
+  and never runs the postprocess. It is unavailable when the run has no
+  data.
+- **Postprocess and report** runs the postprocess again, then the report.
+  If the postprocess fails, cocoa keeps the earlier data and the earlier
+  report, and the run reads `Postprocess failed`.
+
+On a campaign with such members, **Member postprocessing and reports, then
+campaign…** runs each member's postprocess where it has one, then every
+member report, then the aggregate report.
 
 Regeneration clears the attachment directory and disables automatic email.
 Old text or HTML files can remain after a failure. The Human should check

@@ -13,8 +13,8 @@ A change is done when all of the following hold.
 - A new run opens in full-page detail.
 - Active status updates are visible without a manual action.
 - Cancel uses a confirmation modal.
-- Query failure is visually distinct from execution failure, and cocoa's `Error`
-  from the experiment's `Failed` (§10.2).
+- Query failure is visually distinct from execution failure, and a failed step
+  that cocoa ran from the experiment's `Failed` (§10.2).
 - Clicking any history row opens a full run-detail page.
 - Campaign runs display a full-width dispatch table of every run they started.
 - A Campaign dispatches all of its calls at once, with no ordering or dependency.

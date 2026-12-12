@@ -4,7 +4,8 @@ import { release_awaiting } from './campaign/report'
 import type { Engine } from './engine'
 import { as_engine_error } from './errors'
 import type { EngineError } from './errors'
-import { reportable } from './job/report'
+import { postprocess_due } from './job/postprocess'
+import { report_due } from './job/report'
 import { apply_status, now_stamp } from './record'
 import { is_terminal } from './status'
 import type { Status } from './status'
@@ -20,6 +21,9 @@ export interface RefreshReport {
   poll_warnings: string[]
   /** The poll failures that stand, the first of each job (§10). */
   poll_errors: EngineError[]
+  /** Postprocesses this tick started (§7.9). */
+  postprocesses_run: number
+  postprocess_errors: EngineError[]
   /** Reports this tick started. */
   reports_run: number
   report_errors: EngineError[]
@@ -35,6 +39,8 @@ export function no_findings(): RefreshReport {
     poll_changes: [],
     poll_warnings: [],
     poll_errors: [],
+    postprocesses_run: 0,
+    postprocess_errors: [],
     reports_run: 0,
     report_errors: [],
     mail_errors: [],
@@ -44,11 +50,11 @@ export function no_findings(): RefreshReport {
 
 /**
  * One refresh tick (§7.5, §10): harvest, reconcile disk → memory, start the
- * polls and the reports that are due, release campaigns waiting on their
- * members, start the campaign reports. Deploys are harvested before launches:
- * a deploy that landed spawns the launches waiting on it.
+ * polls, the postprocesses and the reports that are due, release campaigns
+ * waiting on their members, start the campaign reports. Deploys are harvested
+ * before launches: a deploy that landed spawns the launches waiting on it.
  *
- * The tick waits for no poll, report or mail script (architecture §27.3):
+ * The tick waits for no poll, postprocess, report or mail script (architecture §27.3):
  * each lands on its record when it returns, and a later tick tells of it.
  * `wait_for_polls` is a person's refresh: the tick answers once the polls in
  * flight have, so the answer tells of them.
@@ -73,6 +79,7 @@ export async function refresh(engine: Engine, wait_for_polls = false): Promise<R
     }
   }
 
+  start_job_postprocesses(engine)
   start_job_reports(engine)
 
   // A campaign waiting on its members' regenerated reports (§8.3) is due once
@@ -113,7 +120,7 @@ function fail_leftovers(engine: Engine): void {
         continue
       }
       const deploying = record.status === 'DEPLOYING'
-      apply_status(record, 'ERROR', now_stamp())
+      apply_status(record, deploying ? 'DEPLOY_FAILED' : 'LAUNCH_FAILED', now_stamp())
       record.error = deploying
         ? 'cocoa closed while the deploy script was running; the run was never launched'
         : 'cocoa closed while the launch script was running; the submission id is lost'
@@ -127,10 +134,43 @@ function fail_leftovers(engine: Engine): void {
 }
 
 /**
- * Starts every due report, as far as the limit allows: a completed run's,
- * and a FAILED run's owed one (§7.3.1) — whether poll or a person (§7.3.2)
- * made it due. A run already FAILED on disk before that rule owes nothing.
- * The run's mail follows its report (§7.8).
+ * Starts every due postprocess, as far as its own limit allows (§7.9). A
+ * postprocess can run for an hour, so it holds no report's place; the run's
+ * report is started by a later tick, once the postprocess has landed.
+ */
+function start_job_postprocesses(engine: Engine): void {
+  for (const job of engine.jobs()) {
+    if (job.manifest === null) {
+      continue
+    }
+    for (const run_view of job.runs.all()) {
+      if (engine.postprocessing.count() >= engine.config.postprocess_limit) {
+        return
+      }
+      const record = run_view.record
+      if (
+        record === null ||
+        !postprocess_due(job, record) ||
+        engine.postprocessing.holds(job.path, run_view.run_id)
+      ) {
+        continue
+      }
+      engine.findings.postprocesses_run += 1
+      engine.postprocessing.start(job.path, run_view.run_id, async () => {
+        try {
+          await engine.postprocess_run(job.path, run_view.run_id)
+        } catch (cause) {
+          engine.findings.postprocess_errors.push(as_engine_error(job.path, cause))
+        }
+      })
+    }
+  }
+}
+
+/**
+ * Starts every due report, as far as the limit allows, whether the step
+ * before it or a person (§7.3.2) made it due. A run whose postprocess is due
+ * waits for it (§7.9). The run's mail follows its report (§7.8).
  */
 function start_job_reports(engine: Engine): void {
   for (const job of engine.jobs()) {
@@ -144,7 +184,7 @@ function start_job_reports(engine: Engine): void {
       const record = run_view.record
       if (
         record === null ||
-        !reportable(record, 'auto') ||
+        !report_due(job, record) ||
         engine.reporting.holds(job.path, run_view.run_id)
       ) {
         continue
@@ -152,7 +192,7 @@ function start_job_reports(engine: Engine): void {
       engine.findings.reports_run += 1
       engine.reporting.start(job.path, run_view.run_id, async () => {
         try {
-          await engine.report_run(job.path, run_view.run_id, 'auto')
+          await engine.report_run(job.path, run_view.run_id)
         } catch (cause) {
           engine.findings.report_errors.push(as_engine_error(job.path, cause))
           return
@@ -182,7 +222,7 @@ function start_campaign_reports(engine: Engine): void {
         continue
       }
       try {
-        if (engine.campaign_status(campaign.path, run_view.run_id).status !== 'ANALYZING') {
+        if (engine.campaign_status(campaign.path, run_view.run_id).status !== 'REPORTING') {
           continue
         }
       } catch (cause) {

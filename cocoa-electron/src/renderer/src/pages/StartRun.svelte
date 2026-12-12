@@ -59,13 +59,13 @@
     const step = call_of(replaces.campaign_id, replaces.campaign_run_id, entity_id, replaces.run_id)
     const status = job_run(app.world, entity_id, replaces.run_id)?.status
     const outcome =
-      status === 'Failed'
-        ? 'failed'
-        : status === 'Cancelled'
-          ? 'was cancelled'
-          : status === 'Error'
-            ? 'ended in error'
-            : 'ended'
+      status === undefined
+        ? 'ended'
+        : status === 'Failed'
+          ? 'failed'
+          : status === 'Cancelled'
+            ? 'was cancelled'
+            : `ended with status ${status}`
     return (
       `Replaces call ${step?.index ?? '?'} of ${entity_name(entity_of(replaces.campaign_id))} ` +
       `run ${replaces.campaign_run_id}, whose run ${replaces.run_id} ${outcome}. The run you ` +

@@ -156,7 +156,7 @@ describe('a closed workspace', () => {
     cocoa.close()
     await pass
 
-    expect(engine(dir).job(job).runs.record(run_id).status).toBe('ANALYZING')
+    expect(engine(dir).job(job).runs.record(run_id).status).toBe('REPORTING')
     expect(await failure(cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human'))).toContain(
       'has closed'
     )

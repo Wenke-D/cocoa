@@ -10,12 +10,20 @@ import { NoticeGate, refresh_summary } from '../../../src/main/bridge/notices'
 interface Errors {
   launch_errors: EngineError[]
   poll_errors: EngineError[]
+  postprocess_errors: EngineError[]
   report_errors: EngineError[]
   mail_errors: EngineError[]
 }
 
 function report(errors: Partial<Errors> = {}): Errors {
-  return { launch_errors: [], poll_errors: [], report_errors: [], mail_errors: [], ...errors }
+  return {
+    launch_errors: [],
+    poll_errors: [],
+    postprocess_errors: [],
+    report_errors: [],
+    mail_errors: [],
+    ...errors
+  }
 }
 
 function failure(message: string): EngineError {

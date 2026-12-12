@@ -26,12 +26,12 @@ describe('running_at', () => {
   })
 
   it('is the end of the work when no poll saw the run RUNNING', () => {
-    expect(running_at(record_through('PENDING', 'COMPLETED', 'ANALYZING'))).toBe(at(2))
+    expect(running_at(record_through('PENDING', 'COMPLETED', 'REPORTING'))).toBe(at(2))
     expect(running_at(record_through('PENDING', 'FAILED'))).toBe(at(2))
   })
 
   it('is null for a run that ended without running', () => {
     expect(running_at(record_through('PENDING', 'CANCELLING', 'CANCELLED'))).toBeNull()
-    expect(running_at(record_through('ERROR'))).toBeNull()
+    expect(running_at(record_through('LAUNCH_FAILED'))).toBeNull()
   })
 })

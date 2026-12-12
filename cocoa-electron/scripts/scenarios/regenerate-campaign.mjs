@@ -26,7 +26,7 @@ export async function run({ page, shot, log, wait_text }) {
   log('menu:', (await menu.innerText()).replace(/\n/g, ' | '))
   await shot('split-menu')
 
-  await page.getByRole('menuitem', { name: /Members, then campaign/ }).click()
+  await page.getByRole('menuitem', { name: /Member reports, then campaign/ }).click()
   const dialog = page.getByRole('dialog')
   await dialog.waitFor({ timeout: 5_000 })
   log('modal:', (await dialog.innerText()).replace(/\n/g, ' | '))

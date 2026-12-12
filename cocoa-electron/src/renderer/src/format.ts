@@ -7,6 +7,7 @@ import type {
   ReportState,
   RunDeploy,
   RunOrigin,
+  RunPostprocess,
   RunStatus,
   Trigger
 } from '@shared/world'
@@ -59,12 +60,48 @@ export function deploy_summary(deploy: RunDeploy): string {
   return `Deployed ${format_started_at(deploy.at)}`
 }
 
+/**
+ * The data a run's postprocess left (convention §7.9): when they were
+ * written and how much there is, or that there are none. How the last attempt
+ * went is another fact, said beside this one.
+ */
+export function data_summary(postprocess: RunPostprocess): string {
+  if (postprocess.data_at === null) {
+    return postprocess.at === null ? 'No data yet.' : 'No data.'
+  }
+  const items = postprocess.data_items === 1 ? '1 item' : `${postprocess.data_items} items`
+  return `Written ${format_started_at(postprocess.data_at)} · ${items}`
+}
+
 /** A report format as the page names it. */
 export function format_label(format: ReportFormat): string {
   return format === 'Html' ? 'HTML' : 'Plain text'
 }
 
-export function report_summary(report: ReportState): string {
+/** Why a run that reads `status` has no report, or `null` when it is due one. */
+function no_report_reason(status: RunStatus): string | null {
+  switch (status) {
+    case 'Deploy failed':
+      return 'the deploy failed'
+    case 'Launch failed':
+      return 'the launch failed'
+    case 'Failed':
+      return 'the execution failed'
+    case 'Cancelled':
+      return 'the run was cancelled'
+    case 'Postprocess failed':
+      return 'the postprocess failed'
+    case 'Report failed':
+      return 'the report script failed'
+    case 'Member missing':
+      return 'a member run is missing'
+    default:
+      return null
+  }
+}
+
+/** The report row's sentence, for a report in `report` of a run that reads `status`. */
+export function report_summary(report: ReportState, status: RunStatus): string {
   if (report === 'Unavailable') {
     return 'Report is not yet available.'
   }
@@ -72,7 +109,8 @@ export function report_summary(report: ReportState): string {
     return 'Report is being generated.'
   }
   if (report === 'Missing') {
-    return 'Report is missing.'
+    const reason = no_report_reason(status)
+    return reason === null ? 'Report is missing.' : `No report: ${reason}.`
   }
   if ('Available' in report) {
     const labels = report.Available.files.map((file) => format_label(file.format))

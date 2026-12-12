@@ -5,6 +5,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { attachment_arg } from './attachments'
+import { data_args } from './data_dir'
 import type { Campaign } from './campaign/campaign'
 import type { Engine } from './engine'
 import { EngineError } from './errors'
@@ -178,21 +179,17 @@ async function compose(
     'report',
     '--attachment-dir',
     attachment_arg(run_id),
+    ...(entity.manifest?.kind === 'job' ? data_args(entity.manifest, run_id) : []),
     '--out',
     mail_arg(run_id)
   ]
-  // The cluster's outcome, as the report script got it (§7.3.1).
-  const env: invoke.Env =
-    entity instanceof Job
-      ? { COCOA_RUN_STATUS: (record as RunRecord).status === 'FAILED' ? 'FAILED' : 'COMPLETED' }
-      : {}
   let invocation: Invocation
   try {
     invocation = await invoke.run(
       entity.path,
       argv,
       engine.config.mail_timeout,
-      env,
+      {},
       engine.closing.signal
     )
   } catch (cause) {

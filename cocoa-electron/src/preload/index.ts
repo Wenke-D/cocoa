@@ -33,6 +33,8 @@ const api = {
   open_attachments: (target: unknown): Promise<unknown> =>
     ipcRenderer.invoke('cocoa:open_attachments', target),
 
+  open_data: (target: unknown): Promise<unknown> => ipcRenderer.invoke('cocoa:open_data', target),
+
   visualize: (target: unknown): Promise<unknown> => ipcRenderer.invoke('cocoa:visualize', target),
 
   set_mail: (target: unknown): Promise<unknown> => ipcRenderer.invoke('cocoa:set_mail', target),

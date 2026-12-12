@@ -19,7 +19,7 @@ describe('cancelling a campaign run', () => {
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
     await poll_job(cocoa, job)
-    await cocoa.report_run(job, start.members[0].run_id, 'auto')
+    await cocoa.report_run(job, start.members[0].run_id)
     write_script(job, 'cancel.sh', 'touch cancel-ran\n')
 
     const status = cocoa.campaign_status(campaign, start.run_id).status

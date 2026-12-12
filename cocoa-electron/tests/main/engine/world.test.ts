@@ -82,7 +82,7 @@ describe('build_world', () => {
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
     await poll_job(cocoa, job)
-    await cocoa.report_run(job, run_id, 'auto')
+    await cocoa.report_run(job, run_id)
 
     const run = build_world(cocoa, null).job_runs[job][String(run_id)]
     expect(run.status).toBe('Succeeded')
@@ -103,9 +103,9 @@ describe('build_world', () => {
     })
   })
 
-  // A failed run's report is shown exactly as a succeeded run's, beside the
-  // status it never changes (§7.3.1): in flight, landed, or failed.
-  it("shows a failed run's report as it goes, and its error", async () => {
+  // A run whose execution failed ends there (§9): no report is on its way,
+  // and there is none to ask for. Its poll's reason is why it ended.
+  it('shows a failed run as ended, with its reason and no report coming', async () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'failing')
     const cocoa = engine(dir)
@@ -114,26 +114,38 @@ describe('build_world', () => {
     write(job, 'poll-state', 'FAILED diverged')
     await poll_job(cocoa, job)
 
-    let run = build_world(cocoa, null).job_runs[job][String(run_id)]
-    expect(run).toMatchObject({ status: 'Failed', report: 'Generating', report_error: null })
-    expect(run.ended_at).not.toBeNull()
-
-    await cocoa.report_run(job, run_id, 'auto')
-    run = build_world(cocoa, null).job_runs[job][String(run_id)]
-    const text_bytes = fs.statSync(path.join(job, 'report', `${run_id}.txt`)).size
+    const run = build_world(cocoa, null).job_runs[job][String(run_id)]
     expect(run).toMatchObject({
       status: 'Failed',
-      report: { Available: { files: [{ format: 'PlainText', text_bytes }] } },
-      report_error: null,
-      error: null
+      report: 'Missing',
+      report_rerunnable: false,
+      error: 'diverged'
     })
+    expect(run.ended_at).not.toBeNull()
+  })
+
+  // A step cocoa ran that failed is the run's status, with what its script said.
+  it('names the step that failed, and keeps the run regenerable past its execution', async () => {
+    const dir = temp_dir()
+    const job = job_folder(dir, 'report-breaks')
+    const cocoa = engine(dir)
+    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    await settle(cocoa)
+    write(job, 'poll-state', 'COMPLETED')
+    await poll_job(cocoa, job)
+
+    let run = build_world(cocoa, null).job_runs[job][String(run_id)]
+    expect(run).toMatchObject({ status: 'Completed', report: 'Generating' })
 
     write(job, 'report-state', 'fail')
-    fs.rmSync(path.join(job, 'report', `${run_id}.txt`))
-    await cocoa.report_run(job, run_id, 'manual').catch(() => undefined)
+    await cocoa.report_run(job, run_id).catch(() => undefined)
     run = build_world(cocoa, null).job_runs[job][String(run_id)]
-    expect(run).toMatchObject({ status: 'Failed', report: 'Missing', error: null })
-    expect(run.report_error).toContain('exploded')
+    expect(run).toMatchObject({
+      status: 'Report failed',
+      report: 'Missing',
+      report_rerunnable: true
+    })
+    expect(run.error).toContain('exploded')
   })
 
   // An unreachable cluster is a gap in knowledge, not a change of state: the

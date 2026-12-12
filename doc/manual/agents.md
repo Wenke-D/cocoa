@@ -18,7 +18,7 @@ The Agent never runs experiment scripts directly or bypasses cocoa with
 | Action | Responsibility |
 |---|---|
 | Create or reuse an experiment | The Agent follows the [scope and reuse guidelines](authoring.md#choosing-the-scope). A change in the Human's motivation alone does not require a new folder. |
-| Edit an experiment | The Agent edits the manifest and scripts in the experiment folder, keeps the description and report logic consistent with the purpose, and summarizes the changes. Remote copies must remain untouched. |
+| Edit an experiment | The Agent edits the manifest and scripts in the experiment folder, follows the [report guidelines](authoring.md#8-what-a-report-should-say) and summarizes the changes. Remote copies must remain untouched. |
 | Prepare the execution environment | cocoa runs [`check` and `deploy`](authoring.md#5-the-job-scripts). The Agent never installs files manually before a run. |
 | Inspect records and reports | The Agent treats `runs/` and `report/` as read-only. The Human decides which history to keep. Reusing an experiment never authorizes the Agent to clear its history. |
 | Open a workspace | The Agent may open the project's experiment folder and must tell the Human which folder it opened. |
@@ -72,18 +72,24 @@ could submit duplicate work or send another email.
 The Agent reads the local files identified by `location.record`,
 `location.report` and `location.attachments`. When both report formats
 exist, `location.report` points to the text file. The HTML file has the
-same basename and a `.html` extension.
+same basename and a `.html` extension. For a job with a postprocess
+script, `location.data` is the run's data directory, or null when the run
+has no data.
 
-The Agent reports the experiment name, run ID, execution status and
-validation result. A job can reach `SUCCEEDED` and still fail a numerical
-check. The summary should include the measured value and threshold when
-available. The Agent omits lists of fixed settings from the summary.
-If the report is missing or still being generated, the Agent states that
-explicitly.
+The Agent reports the experiment name, run ID, execution status and any
+predefined validation results. A job can reach `SUCCEEDED` and still fail
+a numerical check. For such checks, the Agent includes the measured value
+and threshold when available. If the report is missing or still being
+generated, the Agent states that explicitly.
+
+For a comparison, the Agent points the Human to the HTML charts and any
+measurement files in `location.attachments`. The Agent omits fixed settings
+and leaves interpretation to the Human unless the Human requests analysis.
 
 | Problem | Evidence to inspect |
 |---|---|
-| Job execution or report failure | The Agent checks `error`, `report_error` and the diagnostic report, if available. |
+| Job run failure | The Agent reads the status, which names the step that failed. `Failed` means that the execution failed: the Agent checks `error`, which has the reason that the poll script gave, and the scheduler output. There is no report. For the other failure statuses the Agent checks `error`, which has the diagnostic. |
+| Postprocess failure | The Agent checks `postprocess.error`. A non-null `postprocess.data_at` means that `location.data` still has the data of an earlier postprocess. |
 | Campaign failure | The Agent checks the member runs and their reports, then reads `launch_failures` and `report.error` in the campaign record. |
 
 ### Cancel a run
@@ -104,18 +110,35 @@ The Agent checks `report_locked` before regeneration. If the lock blocks
 the operation, the Agent informs the Human and leaves the lock in place.
 The MCP tool for an explicitly requested lock change is `cocoa_lock_report`.
 
-Regeneration requires a [socket request](#socket-access). The MCP server
-has no regeneration tool.
+The MCP tool for regeneration is `cocoa_regenerate_report`. It takes the
+experiment name and the run ID, and the optional switches `postprocess` and
+`members`. The same request is available as a [socket request](#socket-access),
+with the switches in the JSON body.
 
 ```http
 POST /experiments/{name}/runs/{run_id}/report
 ```
 
-For a campaign, the optional body `{"members": true}` requests member
+For a campaign, `members: true` requests member
 reports first. After acceptance, the Agent follows the run until
 `report_running` is false and checks the latest outcome before reading
 `location.report`. Regeneration clears attachments and disables automatic
 email. Old report files may remain after a failure.
+
+For a job with a postprocess script, the default runs the report only,
+on the data the run has. cocoa never starts the postprocess by default.
+The Agent sets `postprocess: true` in these cases:
+
+- The Human requests new postprocessing.
+- The postprocess script changed and the report needs its new output.
+- cocoa refused the report-only request because the run has no data.
+
+For a campaign, `members: true` with `postprocess: true` runs the
+postprocess of each member that has one. While `report_running` is true,
+the status reads `Postprocessing` or `Reporting`. After a failed
+postprocess, the run reads `Postprocess failed`, `postprocess.error` has the
+diagnostic, cocoa runs no report, and the earlier data and report stay on
+disk.
 
 ### Send a report by email
 

@@ -19,6 +19,12 @@ export interface Command {
   display: string
 }
 
+/** A job's `[postprocess]` script (§7.9): its command, and how long it may run. */
+export interface Postprocess extends Command {
+  /** The manifest's `timeout`, in milliseconds; `null` leaves it to cocoa's default. */
+  timeout: number | null
+}
+
 export interface JobManifest {
   kind: 'job'
   name: string
@@ -29,6 +35,8 @@ export interface JobManifest {
   launch: Command
   launch_params: ParamSpec[]
   poll: Command
+  /** Produces a run's data before its report; `null` when the job has none (§7.9). */
+  postprocess: Postprocess | null
   report: Command
   cancel: Command
   /** Whether what the job runs is in place, asked before every start (§7.5). */
@@ -84,6 +92,36 @@ function optional_command(value: unknown, manifest_path: string, key: string): C
     manifest_path,
     `[${key}].command`
   )
+}
+
+/** The optional `[postprocess]` table: a command, and a `timeout` in seconds. */
+function optional_postprocess(value: unknown, manifest_path: string): Postprocess | null {
+  if (value === undefined) {
+    return null
+  }
+  const table = as_table(value)
+  if (table === null) {
+    throw EngineError.manifest(manifest_path, '`postprocess` must be a table')
+  }
+  reject_unknown_keys(table, ['command', 'timeout'], manifest_path)
+  const timeout = table.timeout
+  if (
+    timeout !== undefined &&
+    (typeof timeout !== 'number' || !Number.isFinite(timeout) || timeout <= 0)
+  ) {
+    throw EngineError.manifest(
+      manifest_path,
+      '`[postprocess].timeout` must be a positive number of seconds'
+    )
+  }
+  return {
+    ...parse_command(
+      require_string(table.command, manifest_path, '[postprocess].command'),
+      manifest_path,
+      '[postprocess].command'
+    ),
+    timeout: timeout === undefined ? null : Math.round(timeout * 1000)
+  }
 }
 
 type TomlTable = Record<string, unknown>
@@ -314,6 +352,7 @@ function load_job(folder: string, manifest_path: string, raw: TomlTable): JobMan
       'render',
       'launch',
       'poll',
+      'postprocess',
       'report',
       'cancel',
       'check',
@@ -389,6 +428,7 @@ function load_job(folder: string, manifest_path: string, raw: TomlTable): JobMan
       manifest_path,
       '[poll].command'
     ),
+    postprocess: optional_postprocess(raw.postprocess, manifest_path),
     report: parse_command(
       require_string(report.command, manifest_path, '[report].command'),
       manifest_path,

@@ -49,31 +49,41 @@ which of the two it is.
 
 ```ts
 export type RunStatus =
-  | 'Deploying'   // the job's deploy is running; not launched yet (convention §7.6)
-  | 'Starting'    // launch script spawned, no submission id yet (§3)
-  | 'Pending'     // queued by the cluster, not yet running
+  | 'Deploying'           // the job's deploy is running; not launched yet (convention §7.6)
+  | 'Deploy failed'       // the deploy script failed; the run was not launched
+  | 'Starting'            // launch script spawned, no submission id yet (§3)
+  | 'Launch failed'       // the launch script failed, or its answer was lost
+  | 'Pending'             // queued by the cluster, not yet running
   | 'Running'
-  | 'Completed'   // finished; the report has not been taken yet
-  | 'Analyzing'   // the report script is running
-  | 'Succeeded'
-  | 'Failed'
   | 'Cancelling'
+  | 'Completed'           // the execution finished; the next step has not started
+  | 'Failed'              // the execution failed
   | 'Cancelled'
-  | 'Error'       // cocoa could not carry out its own side of the protocol
+  | 'Postprocessing'      // the postprocess script is due or running (convention §7.9)
+  | 'Postprocess failed'  // the postprocess script failed; no report ran
+  | 'Reporting'           // the report script is due or running
+  | 'Report failed'       // the report script failed
+  | 'Succeeded'
+  | 'Member missing'      // a campaign run only: a member's run cannot be found (convention §9.2)
 ```
 
-`Completed` and `Analyzing` are the report's half of the lifecycle: a run whose
-work is done but whose report has not been produced is not yet `Succeeded`,
-because the user opens the report to find out what happened (§7.1).
+A run is a sequence of steps: deploy, launch, the execution on the cluster,
+postprocess, report (convention §9). Each step has the statuses that say it
+is in progress and the status that says it failed. A step that fails ends the
+run, and no later step runs.
 
-`Error` is cocoa's own failure, not the experiment's — a poll that cannot be
-spawned, a launch whose output never arrived, a report script that exits
-non-zero. It must be told apart from `Failed`, which is the experiment's verdict.
+`Failed` is the experiment's verdict: its execution failed. A `Failed` run
+has no postprocess, no report and no mail. The four other `… failed` statuses
+are a script cocoa ran failing. They must be told apart from `Failed`, and the
+status itself does that.
 
-That verdict is never overwritten. A `Failed` run gets a report too, run after
-the verdict and beside it rather than on it: it never passes through
-`Analyzing`, and a report script that fails on it leaves it `Failed`, with the
-failure in its report state (§10.5, convention §7.3.1).
+`Completed`, `Postprocessing` and `Reporting` are the report's half of the
+lifecycle: a run whose work is done but whose report has not been produced is
+not yet `Succeeded`, because the user opens the report to find out what
+happened (§7.1).
+
+A campaign run that settled reads the first step, in the order of a run's
+steps, that failed in any of its members (convention §9.1).
 
 `Unknown` is not a status. It should not permanently overwrite the last known
 execution status.
@@ -150,21 +160,35 @@ either file, or both (convention §11). See §17.5 and §20.
 
 Report state is independent from execution state.
 
-A failed run may have a report. cocoa runs the report script when a run turns
-`Failed`, and the run reads `Failed` from that moment on: while the script
-runs, the report is `Generating`; once it lands, it is `Available` like any
-other. A run that was `Failed` before cocoa did this has none until it is
-reported by hand.
+A run whose execution did not complete has no report: its report state is
+`Missing`. A report file that an earlier version of cocoa wrote for a
+`Failed` run is still `Available` (convention §9.3).
 
-`Generating` is a report in flight, whichever path it is on: an `Analyzing`
-run's, or a `Failed` run's.
+`Generating` is a report on its way: the run is `Completed`,
+`Postprocessing` or `Reporting`.
 
-A job run also carries `report_error: string | null`: why a `Failed` run's
-report script failed — its captured output. On the healthy path a failed
-report is the run's own `Error`, and `report_error` stays `null`. And
-`report_rerunnable: boolean`: whether its report can be re-run by hand now
-(convention §7.3.2) — the engine would take it, and it is not already
-`Generating`.
+A job run also carries `report_rerunnable: boolean`: whether its report can
+be re-run by hand now (convention §7.3.2). It is true for a run that reads
+`Succeeded`, `Report failed` or `Postprocess failed`.
+
+A run of a job that declares `[postprocess]` (convention §7.9) carries
+`postprocess`. The field is `null` for every other job run.
+
+```ts
+export interface RunPostprocess {
+  running: boolean        // the run is `Postprocessing`
+  at: string | null       // when the last postprocess ended
+  error: string | null    // why the last postprocess failed
+  data_at: string | null  // when the run's data were written; null without data
+  data_items: number      // entries at the top of the data directory
+  rerunnable: boolean     // "Postprocess and report" is available, lock aside
+}
+```
+
+While `running` is true, the run's report reads `Generating`. `error` and
+`data_at` are independent: a failed postprocess keeps the data of an earlier
+one. For such a run, `report_rerunnable` is also false when the run has no
+data, since the report-only mode has nothing to read.
 
 A succeeded run may temporarily have no report.
 

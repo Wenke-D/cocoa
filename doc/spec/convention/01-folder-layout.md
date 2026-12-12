@@ -14,9 +14,10 @@ template it declares, and — once cocoa has been used on it — its own records
       job.sbatch         # the rendered template (jobs)
       members.json       # the fan-out (campaigns)
       report/attachment/ # the report's attachments, when it brings any
+      data/              # the postprocess data (jobs with a [postprocess], §7.9)
   report/                # report output, at the folder root
-    <run_id>.txt         # the quick answer   } at least one,
-    <run_id>.html        # the long read      } or both (§11)
+    <run_id>.txt         # plain text         } at least one,
+    <run_id>.html        # HTML               } or both (§11)
 ```
 
 A folder carries its full history and results with it: copy the folder and the

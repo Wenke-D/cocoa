@@ -232,5 +232,78 @@ export async function run({ page, shot, log, wait_text, socket_path }) {
     throw new Error(`an accepted cancel should read Cancelling first: ${statuses.join(' → ')}`)
   }
   await shot('after-mcp-cancel')
+
+  // A report regenerated through the binary (§7.3.2, §7.9). The library's
+  // postprocess job, launched to fail its first postprocess, ends there with
+  // no data: the report alone is refused, and the postprocess asked for with
+  // it carries the run to its report.
+  const [reduce_start] = await mcp(socket_path, [
+    {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: {
+        name: 'cocoa_start',
+        arguments: {
+          experiment: 'postprocess-solver',
+          parameters: { nodes: '2', reduce: 'fail-once' }
+        }
+      }
+    }
+  ])
+  if (reduce_start?.result?.isError !== false) {
+    throw new Error(`cocoa_start failed: ${JSON.stringify(reduce_start)}`)
+  }
+  const reduce_run_id = JSON.parse(reduce_start.result.content[0].text).run_id
+  const reduce_run = async () => {
+    const runs = JSON.parse((await call(socket_path, 'GET', '/jobs/postprocess-solver')).text).runs
+    return runs.find((candidate) => candidate.id === reduce_run_id)
+  }
+  const reads = async (wanted, timeout) => {
+    const until = Date.now() + timeout
+    for (;;) {
+      const run = await reduce_run()
+      if (run?.status === wanted) {
+        return run
+      }
+      if (Date.now() > until) {
+        throw new Error(`run ${reduce_run_id} never read ${wanted}; last ${run?.status}`)
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500))
+    }
+  }
+  const failed = await reads('Postprocess failed', 45_000)
+  log('run', reduce_run_id, 'reads', failed.status, '—', failed.error)
+
+  const regenerate = async (extra) => {
+    const [reply] = await mcp(socket_path, [
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'cocoa_regenerate_report',
+          arguments: { experiment: 'postprocess-solver', run_id: reduce_run_id, ...extra }
+        }
+      }
+    ])
+    return reply?.result
+  }
+  const alone = await regenerate({})
+  log('mcp cocoa_regenerate_report, the report alone →', alone?.content?.[0]?.text)
+  if (alone?.isError !== true) {
+    throw new Error(`a report alone on a run with no data was taken: ${JSON.stringify(alone)}`)
+  }
+  const both = await regenerate({ postprocess: true })
+  log('mcp cocoa_regenerate_report, postprocess first →', both?.content?.[0]?.text)
+  if (both?.isError !== false || JSON.parse(both.content[0].text).report_running !== true) {
+    throw new Error(`cocoa_regenerate_report failed: ${JSON.stringify(both)}`)
+  }
+  const done = await reads('Succeeded', 45_000)
+  if (done.report_running !== false || done.postprocess?.data_at == null) {
+    throw new Error(`the regenerated run reads ${JSON.stringify(done)}`)
+  }
+  await page.locator('aside').getByText('postprocess-solver').click()
+  await shot('after-mcp-regenerate')
   log('the Rust MCP binary drove cocoa-electron unchanged')
 }

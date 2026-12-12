@@ -40,15 +40,39 @@ Execution, monitoring and validation answer different questions. For example,
 a solver can finish normally and produce a report showing that its residual
 exceeds the tolerance.
 
+A run is a sequence of steps. A step starts only after the step before it
+succeeded. A step that fails ends the run, and cocoa runs no later step.
+The status names the step. Between the execution and the next step, a run
+reads `COMPLETED` for a short time.
+
+| Step | In progress | Failed |
+|---|---|---|
+| Deploy, when the job needs it | `DEPLOYING` | `DEPLOY_FAILED` |
+| Launch | `STARTING` | `LAUNCH_FAILED` |
+| Execution on the cluster | `PENDING`, `RUNNING` | `FAILED` |
+| Postprocess, when the job has one | `POSTPROCESSING` | `POSTPROCESS_FAILED` |
+| Report | `REPORTING` | `REPORT_FAILED` |
+
 | Observation | Meaning |
 |---|---|
-| `SUCCEEDED` | Execution and report generation succeeded. The report contains the validation result. |
-| `FAILED` | The work failed. cocoa still requests a diagnostic report for the job. |
+| `SUCCEEDED` | The report, the last step, succeeded. The report contains the validation result. |
+| `FAILED` | The execution of the experiment failed. cocoa runs no postprocess, no report and no mail, because these steps need a completed execution. |
+| `DEPLOY_FAILED`, `LAUNCH_FAILED`, `POSTPROCESS_FAILED`, `REPORT_FAILED` | The step that cocoa ran did not succeed. The recorded error has the diagnostic. These statuses do not say that the experiment failed. |
+| `CANCELLED` | The Human or the Agent stopped the run. |
 | `UNREACHABLE` | cocoa cannot verify the current state. Polling continues and the last known state remains visible. |
-| `ERROR` | A cocoa operation failed. The recorded error identifies the problem, such as a launch or report script failure. |
+
+The window shows the same statuses in words. For example, `REPORT_FAILED`
+reads `Report failed`.
+
+After `REPORT_FAILED`, correct the script and use **Regenerate**. After
+`POSTPROCESS_FAILED`, correct the script and use **Regenerate** with
+**Postprocess and report**. The work does not run again. After the other
+failures, start a new run.
 
 A campaign produces an aggregate report only when every call succeeds.
-Individual job reports remain available for diagnosing a failed campaign.
+A campaign that ended reads the first step in the table above that failed
+in one of its members. The member runs show which member failed, and at
+which step.
 
 ## Where the work runs
 

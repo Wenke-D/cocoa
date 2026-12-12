@@ -28,7 +28,9 @@
     visualize
   } from '../../commands'
   import { navigate } from '../../navigation'
+  import { job_choices } from '../../regenerate'
   import { app } from '../../state.svelte'
+  import DataFact from './DataFact.svelte'
   import MailFact from './MailFact.svelte'
   import ReportButtons from './ReportButtons.svelte'
   import CircleQuestionMarkIcon from '@lucide/svelte/icons/circle-question-mark'
@@ -84,13 +86,21 @@
       </dd>
     </div>
   {/if}
+  {#if run.postprocess !== null}
+    <DataFact
+      postprocess={run.postprocess}
+      entity_id={run.job_id}
+      run_id={run.id}
+      run_error={run.error}
+    />
+  {/if}
   <div class="fact">
     <dt>Report</dt>
     <dd>
       <ReportButtons
         report={run.report}
+        status={run.status}
         source={{ entity_id: run.job_id, run_id: run.id }}
-        error={run.report_error}
         open_html={() =>
           navigate({ page: 'report', context: report_context, run_id: run.id, format: 'Html' })}
         attachments={run.attachments}
@@ -108,9 +118,11 @@
                 lock_report({ entity_id: run.job_id, run_id: run.id, locked: !run.report_locked })
             }
           : null}
-        rerun={run.report_rerunnable
+        rerun={run.postprocess === null && run.report_rerunnable
           ? () => rerun_report({ entity_id: run.job_id, run_id: run.id })
           : null}
+        choices={job_choices(run)}
+        postprocessing={run.postprocess?.running === true}
       />
     </dd>
   </div>

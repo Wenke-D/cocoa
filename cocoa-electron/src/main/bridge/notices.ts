@@ -21,7 +21,10 @@ import type { Maybe } from '@shared/maybe'
 import { empty, some } from '@shared/maybe'
 
 /** Just the parts of a refresh report that can carry a failure. */
-type Errors = Pick<RefreshReport, 'launch_errors' | 'poll_errors' | 'report_errors' | 'mail_errors'>
+type Errors = Pick<
+  RefreshReport,
+  'launch_errors' | 'poll_errors' | 'postprocess_errors' | 'report_errors' | 'mail_errors'
+>
 
 /**
  * The one sentence a failed refresh gets: the first error in full, the rest
@@ -32,6 +35,7 @@ export function refresh_summary(report: Errors): Maybe<string> {
   const errors = [
     ...report.launch_errors,
     ...report.poll_errors,
+    ...report.postprocess_errors,
     ...report.report_errors,
     ...report.mail_errors
   ].map((error) => error.message)

@@ -143,6 +143,9 @@ describe('running a campaign call again', () => {
     await refresh_to_rest(s.cocoa)
     expect(s.cocoa.job(s.bad).runs.record(1).status).toBe('FAILED')
 
+    // A report an earlier cocoa wrote for the failed run: still there to keep.
+    fs.mkdirSync(path.join(s.bad, 'report'), { recursive: true })
+    fs.writeFileSync(path.join(s.bad, 'report', '0.txt'), 'where it broke\n')
     s.cocoa.set_report_lock(s.bad, 0, true)
     expect(throws(() => s.cocoa.delete_campaign_run(s.campaign, s.run_id))).toBe(
       'the report of member run 0 of `job-b` is locked; unlock it to delete the campaign run'

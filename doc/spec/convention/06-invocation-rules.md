@@ -12,11 +12,8 @@ Every script cocoa invokes:
 - receives **only** the arguments this convention specifies plus the declared
   params — cocoa never passes anything ad-hoc. Wanting to pass something else
   means editing the manifest first;
-- inherits cocoa's own environment, unchanged but for the variables this
-  document names — today one, `COCOA_RUN_STATUS`, given to a job's `report`
-  (§7.3) and to its `mail` (§7.8). It travels in the environment rather than as an argument so that a
-  script written before it existed, which parses every argument it is given,
-  needs no change;
+- inherits cocoa's own environment, unchanged. cocoa sets no variable for a
+  script;
 - has stdout and stderr captured. `visualize` runs independently with
   its own output handling (§7.7).
 
@@ -25,7 +22,9 @@ its submission) and to both `report` scripts (the report filename is the run
 id), which also get `--attachment-dir`, the directory their attachments go
 in (§7.3), and to `visualize`, which gets `--report-dir` and
 `--attachment-dir` beside it (§7.7), and to `mail`, which gets what its `report` got
-with `--report-dir` and `--out` (§7.8). Each `poll` or
+with `--report-dir` and `--out` (§7.8). `postprocess` gets `--run`,
+`--submission` and `--data-dir` (§7.9). In a job that declares `[postprocess]`,
+`report`, `mail` and `visualize` also get `--data-dir`. Each `poll` or
 `cancel` invocation receives one submission id. `plan` gets the campaign
 parameters. `check` and `deploy` get no arguments from cocoa (§7.5).
 
@@ -45,13 +44,15 @@ are expected depends on the script:
 | `launch` | one or more (last wins) | the submission id |
 | `poll` | exactly one | `<STATUS> [reason]`, or `UNREACHABLE <reason>` |
 | `plan` | one or more | one JSON instance object |
+| `postprocess` | none | — |
 | `report` | none | — |
 | `cancel` | none | — |
 | `visualize` | none (not read) | — |
 | `mail` | none | — |
 
 **Timeouts** (defaults, tunable later): check, launch, poll and cancel 60 s;
-plan 120 s; deploy and report 600 s; mail 60 s. `visualize` has none: it is a viewer, and a person closes it (§7.7).
+plan 120 s; deploy and report 600 s; mail 60 s; postprocess 3600 s, or the
+`timeout` its manifest table gives (§7.9). `visualize` has none: it is a viewer, and a person closes it (§7.7).
 
 ## 6.1 Template rendering
 

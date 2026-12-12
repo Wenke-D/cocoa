@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { engine, poll_job, refresh_to_rest, settle } from '../../support/engine'
+import { engine, poll_job, settle } from '../../support/engine'
 import { failure } from '../../support/failure'
 import { exists, is_file, write, write_script } from '../../support/files'
 import { campaign_folder, job_folder, plan_lines } from '../../support/fixtures'
@@ -14,7 +14,7 @@ describe('deletion', () => {
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
     await poll_job(cocoa, job)
-    await cocoa.report_run(job, run_id, 'auto')
+    await cocoa.report_run(job, run_id)
     return run_id
   }
 
@@ -94,12 +94,7 @@ describe('deletion', () => {
     write(job, 'poll-state', 'FAILED broke')
     await poll_job(cocoa, job)
 
-    // Settled, but a failed member's report is still owed (§7.3.1).
-    expect(
-      await failure(Promise.resolve().then(() => cocoa.delete_campaign_run(campaign, start.run_id)))
-    ).toContain('report is still running')
-    await refresh_to_rest(cocoa)
-
+    // A member's execution failed: the campaign has settled, with nothing more to run.
     cocoa.delete_campaign_run(campaign, start.run_id)
     expect(exists(campaign, 'runs', String(start.run_id))).toBe(false)
     // The members went with it: no record, no files, in their own job.

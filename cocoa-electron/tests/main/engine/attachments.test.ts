@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { attachment_count, attachment_dir } from '../../../src/main/engine/attachments'
 import type { Engine } from '../../../src/main/engine/engine'
 import { build_world } from '../../../src/main/engine/world'
-import { engine, poll_job, settle } from '../../support/engine'
+import { engine, poll_job, refresh_to_rest, settle } from '../../support/engine'
 import { exists, is_file, read_text, write, write_script } from '../../support/files'
 import { campaign_folder, job_folder } from '../../support/fixtures'
 import { cleanup_temp_dirs, temp_dir } from '../../support/temp_dir'
@@ -54,7 +54,7 @@ describe('report attachments', () => {
     const run_id = await completed_run(cocoa, job)
 
     write(job, 'attach-state', 'loss.png table.csv')
-    await cocoa.report_run(job, run_id, 'auto')
+    await cocoa.report_run(job, run_id)
     expect(cocoa.job(job).runs.record(run_id).status).toBe('SUCCEEDED')
     expect(attachment_dir(job, run_id)).toBe(
       path.join(job, 'runs', String(run_id), 'report', 'attachment')
@@ -73,7 +73,7 @@ describe('report attachments', () => {
     const cocoa = engine(dir)
     const run_id = await completed_run(cocoa, job)
 
-    await cocoa.report_run(job, run_id, 'auto')
+    await cocoa.report_run(job, run_id)
     expect(is_file(job, 'report', `${run_id}.txt`)).toBe(true)
     expect(exists(job, 'runs', String(run_id), 'report')).toBe(false)
     expect(attachment_count(job, run_id)).toBe(0)
@@ -87,9 +87,10 @@ describe('report attachments', () => {
     const run_id = await completed_run(cocoa, job)
 
     write(job, 'attach-state', 'old.txt')
-    await cocoa.report_run(job, run_id, 'auto')
+    await cocoa.report_run(job, run_id)
     write(job, 'attach-state', 'new.txt')
-    await cocoa.report_run(job, run_id, 'manual')
+    cocoa.request_report(job, run_id)
+    await refresh_to_rest(cocoa)
     expect(fs.readdirSync(attachment_dir(job, run_id))).toEqual(['new.txt'])
   })
 
@@ -101,7 +102,7 @@ describe('report attachments', () => {
     const run_id = await completed_run(cocoa, job)
 
     write(job, 'attach-state', 'loss.png')
-    await cocoa.report_run(job, run_id, 'auto')
+    await cocoa.report_run(job, run_id)
     cocoa.delete_run(job, run_id)
     expect(exists(attachment_dir(job, run_id))).toBe(false)
   })
@@ -119,7 +120,7 @@ describe('report attachments', () => {
     write(job, 'poll-state', 'COMPLETED')
     await poll_job(cocoa, job)
     write(job, 'attach-state', 'loss.png')
-    await cocoa.report_run(job, member_id, 'auto')
+    await cocoa.report_run(job, member_id)
 
     write(campaign, 'attach-state', 'summary.csv')
     await cocoa.campaign_report(campaign, start.run_id)

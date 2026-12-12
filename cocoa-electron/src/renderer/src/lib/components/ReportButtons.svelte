@@ -10,10 +10,6 @@
   a line. The HTML is the long analysis, so it is `Open`, to the report
   viewer (§20). Both: the text here and `Open` for the HTML.
 
-  `error` is a failed run's report script failing (convention §7.3.1). It
-  says so in place of the state, or under the buttons when the script left
-  files behind before it failed.
-
   `attachments` is how many entries the report script left in its
   attachment directory (convention §7.3); when there are any, a button
   opens the directory in the system file manager.
@@ -35,18 +31,19 @@
   answers: by then the report is due and the row reads `Generating`, with
   no button, until the outcome lands.
 
-  `rerun_members` is a campaign run's other depth (§17.5, convention §8.3):
-  every member's report, then the campaign's. Given, `Regenerate` is a split
-  button whose face is `rerun` and whose menu names both depths; its `ask`
-  opens the confirmation, and `blocked` says why it cannot be taken now. A
-  campaign that has no report until its members' are regenerated has no
-  `rerun`, so the face is disabled and only the menu's second item is on.
-  `regenerating_members` counts the members' reports landed meanwhile.
+  `choices` are the depths a report can be regenerated at (§17.5): a campaign
+  run's own report or its members' first (convention §8.3), a job run's
+  report alone or its postprocess first (convention §7.9). Given, `Regenerate`
+  is a split button in place of `rerun`: its face takes the first choice and
+  its menu names them all, each with what it does, or why it cannot be taken
+  now. `regenerating_members` counts the members' reports landed meanwhile,
+  and `postprocessing` says that the run's postprocess is the step in flight.
 -->
 <script lang="ts">
   import { report_summary } from '../../format'
   import type { ReportResult } from '@shared/protocol'
-  import type { ReportState } from '@shared/world'
+  import type { ReportState, RunStatus } from '@shared/world'
+  import type { RegenerateChoice } from '../../regenerate'
   import { Button } from '$lib/components/ui/button'
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu'
   import { Spinner } from '$lib/components/ui/spinner'
@@ -61,8 +58,8 @@
 
   let {
     report,
+    status,
     source,
-    error = null,
     open_html,
     attachments = 0,
     open_attachments = null,
@@ -70,13 +67,15 @@
     save = null,
     lock = null,
     rerun = null,
-    rerun_members = null,
-    regenerating_members = null
+    choices = null,
+    regenerating_members = null,
+    postprocessing = false
   }: {
     report: ReportState
+    /** The run's status: why a run that ended early has no report. */
+    status: RunStatus
     /** Whose report this is: the folder it is in, and the run. */
     source: { entity_id: string; run_id: string }
-    error?: string | null
     open_html: () => void
     attachments?: number
     open_attachments?: (() => Promise<void>) | null
@@ -84,25 +83,29 @@
     save?: (() => Promise<void>) | null
     lock?: { locked: boolean; toggle: () => Promise<void> } | null
     rerun?: (() => Promise<void>) | null
-    rerun_members?: { total: number; blocked: string | null; ask: () => void } | null
+    choices?: RegenerateChoice[] | null
     regenerating_members?: { done: number; total: number } | null
+    postprocessing?: boolean
   } = $props()
 
   const locked = $derived(lock?.locked ?? false)
 
+  /** The split button's face: the first depth on offer. */
+  const face = $derived(choices?.[0] ?? null)
+
   /** Why the split button's face cannot be pressed, or `null`. */
   const face_blocked = $derived(
-    locked
-      ? 'The report is locked; unlock it to regenerate it'
-      : rerun === null
-        ? "The campaign has no report until every member succeeds; regenerate the members' reports first"
-        : null
+    locked ? 'The report is locked; unlock it to regenerate it' : (face?.blocked ?? null)
   )
 
   const summary = $derived(
-    report === 'Generating' && regenerating_members !== null
-      ? `Regenerating member reports: ${regenerating_members.done} of ${regenerating_members.total} done.`
-      : report_summary(report)
+    report !== 'Generating'
+      ? report_summary(report, status)
+      : regenerating_members !== null
+        ? `Regenerating member reports: ${regenerating_members.done} of ${regenerating_members.total} done.`
+        : postprocessing
+          ? 'Postprocess is running. The report follows it.'
+          : report_summary(report, status)
   )
 
   const files = $derived(
@@ -182,13 +185,13 @@
   /** Held from the click to the answer; after that the world says `Generating`. */
   let asking = $state(false)
 
-  async function ask_rerun(): Promise<void> {
-    if (rerun === null || asking) {
+  async function ask(take: (() => void | Promise<void>) | null): Promise<void> {
+    if (take === null || asking) {
       return
     }
     asking = true
     try {
-      await rerun()
+      await take()
     } finally {
       asking = false
     }
@@ -226,7 +229,7 @@
     <Button variant="secondary" title="Open the HTML report" onclick={open_html}>
       <BookOpenTextIcon />Open
     </Button>
-  {:else if files.length === 0 && error === null}
+  {:else if files.length === 0}
     <span>{summary}</span>
   {/if}
   {#if attachments > 0 && open_attachments !== null}
@@ -273,7 +276,7 @@
       {#if locked}<LockIcon />Locked{:else}<LockOpenIcon />Lock{/if}
     </Button>
   {/if}
-  {#if rerun_members !== null}
+  {#if choices !== null && face !== null}
     <!-- The face and its chevron are one control, joined; the lock holds
          both, so the group carries the lock's why. -->
     <span class="split" title={locked ? (face_blocked ?? undefined) : undefined}>
@@ -281,9 +284,9 @@
         <Button
           variant="secondary"
           class="rounded-r-none"
-          title="Run the campaign's report script again; the members' reports are kept"
+          title="{face.label}: {face.line}"
           disabled={asking || face_blocked !== null}
-          onclick={ask_rerun}
+          onclick={() => ask(face.take)}
         >
           {#if asking}<Spinner />Regenerating…{:else}<RotateCcwIcon />Regenerate{/if}
         </Button>
@@ -303,31 +306,16 @@
           {/snippet}
         </DropdownMenu.Trigger>
         <DropdownMenu.Content align="end" class="w-72">
-          <DropdownMenu.Item
-            class="flex-col items-start gap-0"
-            disabled={rerun === null}
-            onSelect={ask_rerun}
-          >
-            <span class="item">Campaign only</span>
-            <span class="item-line">
-              {rerun === null
-                ? 'No campaign report until every member succeeds'
-                : "Re-run the campaign's report on the members' reports as they are"}
-            </span>
-          </DropdownMenu.Item>
-          <DropdownMenu.Item
-            class="flex-col items-start gap-0"
-            disabled={rerun_members.blocked !== null}
-            onSelect={rerun_members.ask}
-          >
-            <span class="item">Members, then campaign…</span>
-            <span class="item-line">
-              {rerun_members.blocked ??
-                (rerun_members.total === 1
-                  ? "Re-run the member's report first, then the campaign's"
-                  : `Re-run all ${rerun_members.total} member reports first, then the campaign's`)}
-            </span>
-          </DropdownMenu.Item>
+          {#each choices as choice (choice.label)}
+            <DropdownMenu.Item
+              class="flex-col items-start gap-0"
+              disabled={choice.blocked !== null}
+              onSelect={() => ask(choice.take)}
+            >
+              <span class="item">{choice.label}</span>
+              <span class="item-line">{choice.blocked ?? choice.line}</span>
+            </DropdownMenu.Item>
+          {/each}
         </DropdownMenu.Content>
       </DropdownMenu.Root>
     </span>
@@ -338,16 +326,13 @@
         variant="secondary"
         title="Run the report script again; its output replaces this report"
         disabled={asking || locked}
-        onclick={ask_rerun}
+        onclick={() => ask(rerun)}
       >
         {#if asking}<Spinner />Regenerating…{:else}<RotateCcwIcon />Regenerate{/if}
       </Button>
     </span>
   {/if}
 </div>
-{#if error !== null}
-  <p class="error">Report script failed: {error}</p>
-{/if}
 
 <style>
   /* The quick answer, in place: as long as it is short, all of it; past

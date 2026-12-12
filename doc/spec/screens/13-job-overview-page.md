@@ -26,8 +26,8 @@ page is opened for, and a page that has to be scrolled before every glance is a
 page that is scrolled all day.
 
 Once the experiment has a history, a row of four small panels sums it up:
-`Runs`, `Active` (blue), `Succeeded` (green), `Failed` (red, `Error`
-included) — the numbers the page is opened for, before any row is read. A zero
+`Runs`, `Active` (blue), `Succeeded` (green), `Failed` (red, every status in
+which a step failed) — the numbers the page is opened for, before any row is read. A zero
 is drawn muted, not in its colour.
 
 Then, under a `Parameters` heading with its count, what it takes: a table with one row per

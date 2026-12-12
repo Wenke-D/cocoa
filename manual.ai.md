@@ -11,7 +11,7 @@ The Human decides whether to run additional experiments.
 2. Before making changes, the Agent also reads
    [Writing a job or a campaign](https://github.com/Wenke-D/cocoa/blob/main/doc/manual/authoring.md)
    for [scope and reuse](https://github.com/Wenke-D/cocoa/blob/main/doc/manual/authoring.md#choosing-the-scope),
-   parameters, scripts and report content.
+   parameters, scripts and [report design](https://github.com/Wenke-D/cocoa/blob/main/doc/manual/authoring.md#8-what-a-report-should-say).
 3. For live state, the Agent calls `cocoa_help` first. The
    [overview](https://github.com/Wenke-D/cocoa/blob/main/doc/manual/overview.md)
    explains the experiment model.
@@ -31,6 +31,17 @@ The Human decides whether to run additional experiments.
 - The Agent edits the experiment in its folder and summarizes the changes.
   The job's `check` and `deploy` scripts handle preparation. The Agent treats
   `runs/` and `report/` as read-only.
+- The Agent writes report scripts that use plain text for simple checks
+  and HTML with charts first for comparisons and trends. The script saves
+  raw measurements as attachments and omits raw data tables from HTML.
+  The HTML is self-contained: it embeds its charts and images and links to
+  no attachment or data file.
+  The Agent includes analysis only at the Human's explicit request.
+- When a report needs expensive data processing, the Agent puts that
+  processing in the job's optional `postprocess` script. The report script
+  reads the result from `--data-dir`. Report regeneration with
+  `cocoa_regenerate_report` runs the report only, unless the request sets
+  `postprocess` to true.
 - After a write timeout, the Agent checks the run history before retrying.
   The original request may still complete.
 - The Agent may cancel a run the Human identified for cancellation or a

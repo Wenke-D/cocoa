@@ -77,7 +77,7 @@ export class InFlight {
         try {
           const runs = this.memory.job(in_flight.path).runs
           const record = runs.record(in_flight.run_id)
-          apply_status(record, 'ERROR', now_stamp())
+          apply_status(record, 'LAUNCH_FAILED', now_stamp())
           record.error = failure.message
           runs.write(record)
         } catch {
@@ -105,7 +105,7 @@ export class InFlight {
   /**
    * The way a closing cocoa leaves its launches (§10): the close waits for
    * nothing. An answer already delivered is still collected; a script that
-   * has not answered is killed and its run marked ERROR now, honestly,
+   * has not answered is killed and its run marked `LAUNCH_FAILED` now, honestly,
    * saying why the run cannot be tracked.
    */
   abandon(): void {
@@ -115,7 +115,7 @@ export class InFlight {
       try {
         const runs = this.memory.job(in_flight.path).runs
         const record = runs.record(in_flight.run_id)
-        apply_status(record, 'ERROR', now_stamp())
+        apply_status(record, 'LAUNCH_FAILED', now_stamp())
         record.error =
           'cocoa closed before the launch script answered; the run can no longer be tracked'
         runs.write(record)

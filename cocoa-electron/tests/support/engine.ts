@@ -51,13 +51,15 @@ export async function poll_job(
 }
 
 /**
- * A refresh followed to the end of what it starts: the polls, the reports of
- * the runs whose polls said they ended, their mails, and the campaign reports
- * those reports make due. Answers everything the ticks said.
+ * A refresh followed to the end of what it starts: the polls, the
+ * postprocesses and then the reports of the runs whose polls said they
+ * ended, their mails, and the campaign reports those reports make due.
+ * Answers everything the ticks said.
  */
 export async function refresh_to_rest(cocoa: Engine): Promise<RefreshReport> {
   const ticks = [await cocoa.refresh(true)]
-  for (let round = 0; round < 2; round += 1) {
+  for (let round = 0; round < 3; round += 1) {
+    await cocoa.postprocessing.settle()
     await cocoa.reporting.settle()
     ticks.push(await cocoa.refresh(true))
   }
@@ -68,6 +70,8 @@ export async function refresh_to_rest(cocoa: Engine): Promise<RefreshReport> {
     poll_changes: ticks.flatMap((tick) => tick.poll_changes),
     poll_warnings: ticks.flatMap((tick) => tick.poll_warnings),
     poll_errors: ticks[ticks.length - 1].poll_errors,
+    postprocesses_run: ticks.reduce((sum, tick) => sum + tick.postprocesses_run, 0),
+    postprocess_errors: errors((tick) => tick.postprocess_errors),
     reports_run: ticks.reduce((sum, tick) => sum + tick.reports_run, 0),
     report_errors: errors((tick) => tick.report_errors),
     mail_errors: errors((tick) => tick.mail_errors),

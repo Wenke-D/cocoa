@@ -83,8 +83,10 @@ appears on the member's own record (§7.1). The optional `attempts` array
 lists earlier runs of the same call in chronological order. The current
 run is always identified by `run_id` (§8.5).
 
-Dispatch continues after an individual call fails. Any dispatch failure
-causes the campaign to end in `ERROR` once the remaining members finish.
+Dispatch continues after an individual call fails. A dispatch failure
+counts as `LAUNCH_FAILED` in the campaign's status once the remaining
+members finish. The campaign then reads `LAUNCH_FAILED`, unless the deploy
+of a member failed (§9.1).
 Those members can still be cancelled.
 
 ## 8.3 `report`
@@ -106,64 +108,94 @@ current run for each call and the paths to its outputs.
       "params": { "size": "256", "backend": "cuda", "mesh": "256", "profile": "false" },
       "submission_id": "5001",
       "report": "/abs/path/to/solver-gpu/report/42.txt",
-      "attachments": "/abs/path/to/solver-gpu/runs/42/report/attachment" },
+      "attachments": "/abs/path/to/solver-gpu/runs/42/report/attachment",
+      "data": "/abs/path/to/solver-gpu/runs/42/data" },
     { "run_id": 51, "job": "solver-gpu",
       "params": { "size": "512", "backend": "cuda", "mesh": "512", "profile": "true" },
       "submission_id": "5002",
       "report": "/abs/path/to/solver-gpu/report/51.html",
-      "attachments": null }
+      "attachments": null,
+      "data": "/abs/path/to/solver-gpu/runs/51/data" }
   ]
 }
 ```
 
 Each member's `report` is an absolute path to the text report if present,
 otherwise to the HTML report. The field cannot be null. The `attachments`
-field is an absolute directory path or null. The campaign report follows
-the job output and attachment rules (§7.3, §11.1).
+field is an absolute directory path or null. The `data` field is the
+absolute path of the member's postprocess data directory (§7.9). It is null
+when the member's job has no `[postprocess]` or the member has no data.
+The campaign report follows the job output and attachment rules (§7.3, §11.1).
+
+A campaign has no postprocess of its own. Its report reads the members'
+data through `data`. cocoa does not copy them.
 
 **Eligibility**
 
 All calls must have succeeded. A dispatch failure, a missing member or a
-current member with status `FAILED`, `CANCELLED` or `ERROR` prevents
-aggregation (§9.1). A failed job can still have a diagnostic report (§7.3.1).
+current member that did not end in `SUCCEEDED` prevents aggregation (§9.1).
 
 **Regenerating the campaign report**
 
-The Human selects **Regenerate**. The Agent uses
+The Human selects **Campaign only**. The Agent uses
 `POST /experiments/{name}/runs/{run_id}/report`. Regeneration requires
 a previous campaign report attempt, all members successful, and an
 unlocked report with no generation pending or in progress.
 
 cocoa resets `report.attempted` to `false`, preserves `report.at` and
 creates a fresh `members.json`. During generation the campaign status
-is `ANALYZING`. Success changes it to `SUCCEEDED`. Failure changes it to
-`ERROR` and records the script diagnostic.
+is `REPORTING`. Success changes it to `SUCCEEDED`. Failure changes it to
+`REPORT_FAILED` and records the script diagnostic.
 
 **Regenerating member reports first**
 
-The Human selects **Members, then campaign…**. The Agent can request
+The Human selects **Member reports, then campaign…**. The Agent can request
 the same operation with `{"members": true}`. cocoa validates the entire
 request before scheduling any report.
 
 - Every call must have a resolvable current member. A dispatch failure
   blocks this operation.
-- Each member must have succeeded or reached `ERROR` because its own
-  report failed after successful execution.
+- Each member must be at `SUCCEEDED`, `REPORT_FAILED` or
+  `POSTPROCESS_FAILED`. These are the statuses of a run whose execution
+  completed (§7.3.2).
 - No relevant report may be locked or already in progress.
+- Each member of a job that declares `[postprocess]` must have data (§7.9).
+  cocoa runs no postprocess in this operation.
 
 This operation can produce the first aggregate report after a member's
-report script has been fixed. The workbench displays `ANALYZING` across
-both stages. cocoa runs the campaign report only after all member reports
+report script has been fixed. The workbench and the socket display
+`Reporting` across both stages, although the members alone give `RUNNING`
+(§9.1). cocoa runs the campaign report only after all member reports
 succeed.
 
-If a member report fails, cocoa identifies the member, records `ERROR`
-for that run and leaves the previous aggregate report unchanged. Successful
+If a member report fails, cocoa identifies the member, records
+`REPORT_FAILED` for that run and leaves the previous aggregate report
+unchanged. The campaign then reads `REPORT_FAILED` too (§9.1). Successful
 member reports remain updated.
 
 The pending request to aggregate the new member reports exists only in
 memory. If the workspace closes during that wait, completed member reports
-remain on disk and pending job reports resume on reopening. Regenerating
-the campaign report then requires another request.
+remain on disk and pending job reports resume on reopening. If the
+campaign had a report attempt before, a new campaign report then requires
+another request. A campaign with no earlier attempt gets its report
+automatically when every member reads `SUCCEEDED` (§9.1).
+
+**Regenerating member postprocessing first**
+
+The Human selects **Member postprocessing and reports, then campaign…**.
+The Agent sends `{"members": true, "postprocess": true}`. The rules of the
+previous operation apply, except the data requirement.
+
+- For each member of a job that declares `[postprocess]`, cocoa runs
+  `postprocess` and then `report` (§7.9).
+- For each other member, cocoa runs `report` only. One campaign can thus
+  contain both kinds of job.
+- cocoa rejects the request when no member's job declares `[postprocess]`.
+- cocoa rejects `{"postprocess": true}` without `"members": true`.
+
+If a member postprocess fails, that member ends in `POSTPROCESS_FAILED` and
+keeps its earlier data. cocoa identifies the member, and leaves the previous
+aggregate report unchanged.
 
 ## 8.4 `visualize`
 
@@ -173,12 +205,12 @@ the campaign report then requires another request.
 
 The Human can open the optional viewer after the campaign report becomes
 available (§7.7). The viewer can use `runs/<run_id>/members.json` to locate
-member reports and attachments.
+member reports, attachments and postprocess data.
 
 ## 8.5 Running a call again
 
-The Human can replace the current run of a call that ended in `FAILED`,
-`CANCELLED` or `ERROR`. The workbench offers the previous parameters.
+The Human can replace the current run of a call that ended in any terminal
+status except `SUCCEEDED`. The workbench offers the previous parameters.
 cocoa validates the chosen values against the job's current manifest.
 
 The replacement must use the same job. cocoa rejects the request if the
@@ -206,8 +238,7 @@ whose launch script failed after its start was accepted can be replaced.
 ```
 
 The optional campaign mail script follows the job message format (§7.8).
-It receives `--members` instead of `--submission`. cocoa sets no
-`COCOA_RUN_STATUS` for campaigns.
+It receives `--members` instead of `--submission`.
 
 Automatic email requires an enabled switch and a successfully generated
 campaign report. Regenerating the campaign or its members' reports through

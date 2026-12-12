@@ -37,11 +37,11 @@ function job_run(id: string, extra: Partial<JobRun> = {}): JobRun {
     query_health: 'Healthy',
     last_successful_query: '2026-08-19T10:00:03.000+02:00',
     report: 'Missing',
-    report_error: null,
     report_rerunnable: false,
     report_locked: false,
     attachments: 0,
     visualizable: false,
+    postprocess: null,
     mail: null,
     deploy: null,
     error: null,
@@ -200,7 +200,7 @@ describe('diff_worlds', () => {
     })
     const after = world_of({
       job_runs: job_runs(job_run('2', { status: 'Succeeded' })),
-      campaign_runs: campaign_runs(campaign_run('1', { status: 'Analyzing' }))
+      campaign_runs: campaign_runs(campaign_run('1', { status: 'Reporting' }))
     })
     const events = diff_worlds(before, after)
     expect(events.map((event) => event.kind)).toEqual(['job-run-upserted', 'campaign-run-upserted'])

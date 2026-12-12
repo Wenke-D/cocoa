@@ -11,12 +11,12 @@ import { log_for } from '../log'
 
 const log = log_for('refresh')
 
-/** How often the engine refreshes: harvests, and starts the polls and reports that are due (§7.5). */
+/** How often the engine refreshes: harvests, and starts the polls, postprocesses and reports that are due (§7.5). */
 export const REFRESH_INTERVAL_MS = 3_000
 
 /**
  * Refreshes one workspace. Passes never overlap. The clock's pass waits for no
- * poll or report script, so it is short; a person's waits for the polls it
+ * poll, postprocess or report script, so it is short; a person's waits for the polls it
  * starts. The clock's tick is dropped while a pass is under way. A person's refresh is queued behind it instead, and there is at most
  * one of those: the status bar holds its button down until the answer comes,
  * so a second one can only be a stray, and a stray is ignored.
@@ -91,6 +91,7 @@ export class Refresher {
       for (const error of [
         ...report.launch_errors,
         ...report.poll_errors,
+        ...report.postprocess_errors,
         ...report.report_errors,
         ...report.mail_errors
       ]) {

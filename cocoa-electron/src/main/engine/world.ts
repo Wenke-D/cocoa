@@ -11,12 +11,14 @@ import type {
   QueryHealth,
   ReportFile,
   RunMail,
+  RunPostprocess,
   ReportState,
   RunOrigin,
   RunStatus,
   World
 } from '@shared/world'
 import { attachment_count } from './attachments'
+import { data_available, data_count } from './data_dir'
 import type { EngineError } from './errors'
 import type { Engine } from './engine'
 import {
@@ -24,7 +26,7 @@ import {
   members_progress,
   members_report_rerunnable
 } from './campaign/report'
-import { report_in_flight, reportable } from './job/report'
+import { lacks_data, regenerable, report_in_flight } from './job/report'
 import { all_params, ended_at, running_at, started_at } from './record'
 import type { CampaignRecord, RunRecord } from './record'
 import { report_path } from './report_paths'
@@ -157,6 +159,8 @@ function entity_for(
 
 function job_run_of(engine: Engine, job_path: string, record: RunRecord, now_iso: string): JobRun {
   const [status, query_health] = display_status_of(record)
+  const job = engine.job(job_path)
+  const rerunnable = regenerable(record)
   return {
     id: String(record.run_id),
     job_id: job_path,
@@ -170,11 +174,11 @@ function job_run_of(engine: Engine, job_path: string, record: RunRecord, now_iso
     query_health: query_health,
     last_successful_query: now_iso,
     report: report_in_flight(record) ? 'Generating' : report_state_of(job_path, record.run_id),
-    report_error: record.report?.error ?? null,
-    report_rerunnable: !report_in_flight(record) && reportable(record, 'manual'),
+    report_rerunnable: rerunnable && !lacks_data(job, record),
     report_locked: record.report_locked === true,
     attachments: report_in_flight(record) ? 0 : attachment_count(job_path, record.run_id),
-    visualizable: visualizable(engine.job(job_path), record.run_id),
+    visualizable: visualizable(job, record.run_id),
+    postprocess: postprocess_of(job, record, rerunnable),
     deploy:
       record.deploy === undefined
         ? null
@@ -184,8 +188,24 @@ function job_run_of(engine: Engine, job_path: string, record: RunRecord, now_iso
             at: record.deploy.at ?? null,
             error: record.deploy.error ?? null
           },
-    mail: mail_of(engine, engine.job(job_path), record.run_id),
-    error: record.error ?? null
+    mail: mail_of(engine, job, record.run_id),
+    error: record.error ?? (record.status === 'FAILED' ? record.reason : undefined) ?? null
+  }
+}
+
+/** A run's postprocess as its page shows it, or `null` when its job has no `[postprocess]` script. */
+function postprocess_of(job: Job, record: RunRecord, rerunnable: boolean): RunPostprocess | null {
+  if ((job.manifest?.postprocess ?? null) === null) {
+    return null
+  }
+  const has_data = data_available(job.path, record)
+  return {
+    running: record.status === 'POSTPROCESSING',
+    at: record.postprocess?.at ?? null,
+    error: record.postprocess?.error ?? null,
+    data_at: has_data ? (record.postprocess?.data_at ?? null) : null,
+    data_items: has_data ? data_count(job.path, record.run_id) : 0,
+    rerunnable
   }
 }
 
@@ -231,17 +251,17 @@ function campaign_run_of(
   now_iso: string
 ): CampaignRun {
   const campaign = engine.campaign(campaign_path)
-  // Waiting on its members' reports, the campaign is analyzing from the
+  // Waiting on its members' reports, the campaign is reporting from the
   // asking on (§8.3), though its members alone would say it is running.
   const regenerating = members_progress(engine, campaign, record)
-  let status: RunStatus = 'Error'
+  let status: RunStatus = 'Member missing'
   let ended: string | null = null
   try {
     const derived = engine.campaign_status(campaign_path, record.run_id)
-    status = regenerating !== null ? 'Analyzing' : map_status(derived.status)
+    status = regenerating !== null ? 'Reporting' : map_status(derived.status)
     ended = campaign_ended_at(engine, record, derived.status)
   } catch {
-    // Fall through to Error.
+    // Underivable: its members cannot be read.
   }
   return {
     id: String(record.run_id),
@@ -268,14 +288,14 @@ function campaign_run_of(
     status,
     query_health: 'Healthy',
     last_successful_query: now_iso,
-    // `ANALYZING` is the campaign's report in flight, a regenerate's
+    // `REPORTING` is the campaign's report in flight, a regenerate's
     // included: the file still on disk is the one being replaced.
-    report: status === 'Analyzing' ? 'Generating' : report_state_of(campaign_path, record.run_id),
+    report: status === 'Reporting' ? 'Generating' : report_state_of(campaign_path, record.run_id),
     report_rerunnable: campaign_report_rerunnable(engine, record),
     members_rerunnable: members_report_rerunnable(engine, campaign, record),
     members_regenerating: regenerating,
     report_locked: record.report_locked === true,
-    attachments: status === 'Analyzing' ? 0 : attachment_count(campaign_path, record.run_id),
+    attachments: status === 'Reporting' ? 0 : attachment_count(campaign_path, record.run_id),
     visualizable: visualizable(campaign, record.run_id),
     mail: mail_of(engine, campaign, record.run_id),
     error: null
@@ -342,18 +362,18 @@ function map_status(status: Status): RunStatus {
   switch (status) {
     case 'DEPLOYING':
       return 'Deploying'
+    case 'DEPLOY_FAILED':
+      return 'Deploy failed'
     case 'STARTING':
       return 'Starting'
+    case 'LAUNCH_FAILED':
+      return 'Launch failed'
     case 'PENDING':
       return 'Pending'
     case 'RUNNING':
       return 'Running'
     case 'COMPLETED':
       return 'Completed'
-    case 'ANALYZING':
-      return 'Analyzing'
-    case 'SUCCEEDED':
-      return 'Succeeded'
     case 'FAILED':
       return 'Failed'
     case 'CANCELLING':
@@ -362,8 +382,18 @@ function map_status(status: Status): RunStatus {
       return 'Cancelled'
     case 'UNREACHABLE':
       return 'Running'
-    case 'ERROR':
-      return 'Error'
+    case 'POSTPROCESSING':
+      return 'Postprocessing'
+    case 'POSTPROCESS_FAILED':
+      return 'Postprocess failed'
+    case 'REPORTING':
+      return 'Reporting'
+    case 'REPORT_FAILED':
+      return 'Report failed'
+    case 'SUCCEEDED':
+      return 'Succeeded'
+    case 'MEMBER_MISSING':
+      return 'Member missing'
   }
 }
 

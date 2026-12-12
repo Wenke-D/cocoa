@@ -9,11 +9,12 @@ import {
   prepare_attachments,
   settle_attachments
 } from '../attachments'
+import { data_available, data_dir } from '../data_dir'
 import type { Engine } from '../engine'
 import { EngineError, as_engine_error } from '../errors'
 import * as invoke from '../invoke'
 import type { Invocation } from '../invoke'
-import { reportable, request_report } from '../job/report'
+import { lacks_data, regenerable, request_report } from '../job/report'
 import { all_params, mail_off, now_stamp } from '../record'
 import type { CampaignMembersFile, CampaignRecord, RunRecord } from '../record'
 import { primary_report_path, report_dir, report_on_disk } from '../report_paths'
@@ -52,7 +53,7 @@ export function campaign_report_rerunnable(engine: Engine, record: CampaignRecor
 /**
  * Asks for a campaign run's report again, by hand (§8.3), as a job run's is
  * asked for (§7.3.2): nothing runs here. The report is marked due, the run
- * reads `ANALYZING`, and the refresh tick runs it. `at` is kept: it is the
+ * reads `REPORTING`, and the refresh tick runs it. `at` is kept: it is the
  * campaign's end, which a regenerate does not move.
  */
 export function request_campaign_report(engine: Engine, campaign: Campaign, run_id: number): void {
@@ -84,9 +85,9 @@ function mark_due(campaign: Campaign, record: CampaignRecord): void {
 
 /**
  * Why a campaign run's members' reports cannot all be regenerated before its
- * own (§8.3), locks aside: every member must be finished on the path that
- * ends `SUCCEEDED` — succeeded, or left at `ERROR` by its own report — since
- * a `FAILED` or `CANCELLED` member leaves the campaign without a report.
+ * own (§8.3), locks aside: every member's execution must have completed and
+ * the steps after it ended — `SUCCEEDED`, `REPORT_FAILED` or
+ * `POSTPROCESS_FAILED` — since any other ending leaves nothing to report.
  */
 function member_blockers(engine: Engine, record: CampaignRecord): string[] {
   const reasons: string[] = []
@@ -99,10 +100,7 @@ function member_blockers(engine: Engine, record: CampaignRecord): string[] {
       reasons.push(`${name} cannot be resolved`)
     } else if (!is_terminal(member.record.status)) {
       reasons.push(`${name} (${member.record.status}) is not finished`)
-    } else if (
-      member.record.status !== 'SUCCEEDED' &&
-      !(member.record.status === 'ERROR' && reportable(member.record, 'manual'))
-    ) {
+    } else if (!regenerable(member.record)) {
       reasons.push(`${name} ended ${member.record.status}`)
     }
   }
@@ -113,7 +111,7 @@ function member_blockers(engine: Engine, record: CampaignRecord): string[] {
 function campaign_report_in_flight(engine: Engine, campaign: Campaign, run_id: number): boolean {
   return (
     engine.awaiting_members.has(campaign.path, run_id) ||
-    campaign_status(engine, campaign, run_id).status === 'ANALYZING'
+    campaign_status(engine, campaign, run_id).status === 'REPORTING'
   )
 }
 
@@ -158,8 +156,18 @@ export function members_progress(
  * report is marked due under its own job, as `Regenerate` on its page would
  * (§7.3.2), and the campaign run waits in memory until they have landed;
  * `release_awaiting` takes it from there.
+ *
+ * `postprocess` asks for the postprocess of each member whose job has one,
+ * before that member's report (§7.9); the other members get their report
+ * alone, so one campaign can mix both kinds of job. Without it, a member that
+ * has a postprocess and no data refuses the whole asking.
  */
-export function request_members_report(engine: Engine, campaign: Campaign, run_id: number): void {
+export function request_members_report(
+  engine: Engine,
+  campaign: Campaign,
+  run_id: number,
+  postprocess = false
+): void {
   campaign.usable_manifest()
   const record = campaign.runs.record(run_id)
   if (campaign_report_in_flight(engine, campaign, run_id)) {
@@ -181,7 +189,24 @@ export function request_members_report(engine: Engine, campaign: Campaign, run_i
   for (const job of jobs) {
     job.usable_manifest()
   }
-  members.forEach((member, index) => request_report(jobs[index], member.run_id))
+  const has_postprocess = jobs.map((job) => job.manifest?.postprocess !== null)
+  if (postprocess && !has_postprocess.includes(true)) {
+    throw EngineError.validation(`no member of campaign run ${run_id} has a postprocess script`)
+  }
+  if (!postprocess) {
+    const without = members.find((member, index) =>
+      lacks_data(jobs[index], member.record as RunRecord)
+    )
+    if (without !== undefined) {
+      throw EngineError.validation(
+        `member \`${without.job_name}\` run ${without.run_id} has no postprocess data; ` +
+          `regenerate the members with their postprocess`
+      )
+    }
+  }
+  members.forEach((member, index) =>
+    request_report(jobs[index], member.run_id, postprocess && has_postprocess[index])
+  )
   engine.awaiting_members.add(campaign.path, run_id)
 }
 
@@ -257,7 +282,8 @@ export async function campaign_report(
         attachments:
           attachment_count(job_path, member.run_id) > 0
             ? attachment_dir(job_path, member.run_id)
-            : null
+            : null,
+        data: data_available(job_path, member_record) ? data_dir(job_path, member.run_id) : null
       }
     })
   }

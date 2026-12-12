@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { attachment_arg } from './attachments'
+import { data_args } from './data_dir'
 import type { Campaign } from './campaign/campaign'
 import { EngineError } from './errors'
 import { Job } from './job/job'
@@ -19,8 +20,11 @@ import { report_on_disk } from './report_paths'
 /** How much of a failed viewer's output its error carries: the end, where the reason is. */
 const OUTPUT_TAIL_BYTES = 16 * 1024
 
-/** The script's argv for one run: the report directory and the run's attachment directory. */
-export function visualize_argv(command: Command, run_id: number): string[] {
+/**
+ * The script's argv for one run: the report directory, the run's attachment
+ * directory, and its data directory when the job has a `[postprocess]` (§7.9).
+ */
+function visualize_argv(entity: Job | Campaign, command: Command, run_id: number): string[] {
   return [
     ...command.words,
     '--run',
@@ -28,7 +32,8 @@ export function visualize_argv(command: Command, run_id: number): string[] {
     '--report-dir',
     'report',
     '--attachment-dir',
-    attachment_arg(run_id)
+    attachment_arg(run_id),
+    ...(entity.manifest?.kind === 'job' ? data_args(entity.manifest, run_id) : [])
   ]
 }
 
@@ -69,7 +74,7 @@ export async function visualize(
   }
   await start_detached(
     entity.path,
-    visualize_argv(manifest.visualize, run_id),
+    visualize_argv(entity, manifest.visualize, run_id),
     manifest.visualize.display,
     on_failure
   )

@@ -74,7 +74,7 @@ experiments/
     cocoa.toml
     job.sbatch.tmpl
     check.sh  deploy.sh  launch.sh  poll.py  report.py  cancel.sh
-    visualize.py  mail.py       # optional
+    postprocess.py  visualize.py  mail.py       # optional
   fine-mesh-timing-256-vs-512-nodes/
     cocoa.toml
     plan.sh  report.py
@@ -92,7 +92,7 @@ cocoa splits the command into arguments without shell expansion.
 ## 2. A job's manifest
 
 A job requires a template and six scripts. The example below also declares
-the optional `visualize` and `mail` scripts. Experiment names must be
+the optional `postprocess`, `visualize` and `mail` scripts. Experiment names must be
 unique within a workspace.
 
 ```toml
@@ -123,6 +123,10 @@ command     = "./poll.py"
 
 [cancel]
 command     = "./cancel.sh"
+
+[postprocess]                       # optional
+command     = "./postprocess.py"
+timeout     = 7200                  # optional; seconds, default 3600
 
 [report]
 command     = "./report.py"
@@ -269,7 +273,7 @@ It requires no return line (§7.6).
 
 Runs waiting for deployment have status `DEPLOYING`. A successful deployment
 starts their launch scripts without another check. A failed deployment
-moves all waiting runs to `ERROR` before submission.
+moves all waiting runs to `DEPLOY_FAILED` before submission.
 
 **Recommended practice**
 
@@ -299,7 +303,7 @@ and `cancel`. In this example, `41` identifies the run within cocoa and
 
 If the initial command cannot start, cocoa rejects the request and drops
 the reserved record. Once cocoa accepts a start, a launch failure leaves
-an `ERROR` record. A timeout or invalid submission ID can occur even if
+a `LAUNCH_FAILED` record. A timeout or invalid submission ID can occur even if
 the scheduler accepted the work.
 
 ### `poll`
@@ -320,31 +324,70 @@ If the scheduler is unavailable, the script returns `UNREACHABLE` and
 exits with code 0. cocoa continues polling and displays the last known
 status until a query succeeds (§10).
 
+### `postprocess` (optional)
+
+```text
+./postprocess.py --run 41 --submission 5001 --data-dir runs/41/data.new.k3Xq9a
+```
+
+A job declares `postprocess` when its report needs data that are expensive
+to produce, such as extracted fields, reduced tables or comparison results.
+cocoa runs `postprocess` before the automatic report. A later change to the
+report script then needs only **Regenerate** in its default mode, which runs
+the report on the existing data (§7.9).
+
+The script writes all its output into the directory in `--data-dir` and
+needs no return line. That directory is a staging directory that cocoa
+creates for each invocation, with a new name each time. After exit 0 with at least one entry, cocoa
+makes it the run's data directory, `runs/41/data/`. After a failure or
+timeout, cocoa discards it and keeps the data of the last successful
+postprocess. The script must never write into `runs/41/data/` directly.
+
+| Poll result | Postprocess behavior |
+|---|---|
+| `COMPLETED` | The run reads `POSTPROCESSING` during the postprocess. Success moves it to `REPORTING`, and cocoa runs the report. A failure ends the run in `POSTPROCESS_FAILED`, and cocoa skips the report. |
+| `FAILED` or `CANCELLED` | cocoa runs no postprocess and no report. The run ends there (§9). |
+
+The script thus always processes the output of a completed execution.
+
+The default timeout is one hour. Set `timeout` in `[postprocess]`, in
+seconds, when the processing takes longer.
+
+The Agent writes the postprocess as follows:
+
+- The postprocess program is in the experiment folder, under version
+  control with the other scripts.
+- The script copies the program to the execution host on each invocation.
+  It does not depend on a copy from an earlier run.
+- The program reduces the raw output on the execution host.
+- The script downloads only the reduced files that the report needs. Raw
+  solver output stays on the execution host.
+
+When a job declares `postprocess`, cocoa adds `--data-dir runs/41/data` to
+the arguments of `report`, `mail` and `visualize`. The report reads its
+input there and does not query the execution host again.
+
 ### `report`
 
 ```text
 ./report.py --run 41 --submission 5001 --attachment-dir runs/41/report/attachment
 ```
 
+With a `[postprocess]` table, the call also has `--data-dir runs/41/data`.
+
 The script writes `report/41.txt`, `report/41.html` or both. It requires no
 return line. The [report guidelines](#8-what-a-report-should-say) describe
 the content of each format.
 
-| Job outcome | Report behavior |
+| Poll result | Report behavior |
 |---|---|
-| `COMPLETED` | cocoa sets `ANALYZING` during generation. Success changes the status to `SUCCEEDED`. A report failure changes it to `ERROR`. |
-| `FAILED` | cocoa generates a diagnostic report. The run stays `FAILED` even if generation fails. cocoa records the report error separately. |
-| `CANCELLED` | cocoa skips report generation. |
+| `COMPLETED` | cocoa sets `REPORTING` during generation. Success changes the status to `SUCCEEDED`. A report failure changes it to `REPORT_FAILED`. |
+| `FAILED` or `CANCELLED` | cocoa runs no report. The run ends there (§7.3.1). |
 
-The script receives the same arguments for completed and failed runs.
-The environment variable `COCOA_RUN_STATUS` distinguishes the two (§7.3).
-
-```python
-import os
-
-if os.environ.get("COCOA_RUN_STATUS") == "FAILED":
-    ...  # Include the failing stage and relevant log excerpts.
-```
+The report script thus always describes a completed execution. For a failed
+execution, the poll script gives the reason after `FAILED` (§7.2). That
+reason is what the Human and the Agent read first, so it should name the
+stage that failed.
 
 The script can save plots, CSV files or solver output under
 `--attachment-dir`. cocoa creates an empty directory before each invocation
@@ -353,6 +396,8 @@ in the system file manager.
 
 The Human can select **Regenerate** in the workbench. The Agent can
 [request regeneration over the socket](agents.md#regenerate-or-lock-a-report).
+For a job with `postprocess`, regeneration runs the report only, unless
+the Human or Agent selects **Postprocess and report**.
 After exit 0, cocoa checks that at least one report file exists. The script
 should overwrite each format it produces because old files can remain
 after regeneration (§11).
@@ -392,8 +437,7 @@ Subject: fine-mesh-solver-timing run 41 completed in 14 minutes
 ```
 
 The subject should include the result and the body should include the key
-measurements. The job's mail script receives `COCOA_RUN_STATUS` just like
-its report script. The Human configures the Resend account in Settings
+measurements. The Human configures the Resend account in Settings
 and the recipients in the experiment settings. Neither is stored in the
 experiment folder.
 
@@ -457,15 +501,22 @@ of eligible members.
 
 cocoa generates the campaign report only when every call succeeds.
 `members.json` lists each call's current run, job, parameters, submission
-ID and absolute paths to its report and attachments (§8.3).
+ID and absolute paths to its report, attachments and postprocess data (§8.3).
 
 The `report` field points to the text file when present and otherwise to
 the HTML file. The script should check the extension before parsing.
-`attachments` is null when the member has no attachments.
+`attachments` is null when the member has no attachments. `data` is null
+when the member's job has no `postprocess` or the member has no data.
+A campaign has no postprocess of its own.
 
-The campaign script writes `report/7.txt`, `report/7.html` or both.
-Attachments are optional. The Human can select **Members, then campaign…**
-from the **Regenerate** menu to update the member reports before aggregation.
+The campaign script writes `report/7.txt`, `report/7.html` or both. It reads
+member reports and attachments through `members.json` without querying
+the cluster again. For a comparison, it [plots the member measurements
+and saves the combined data](#8-what-a-report-should-say). The Human can
+select **Member reports, then campaign…** from the **Regenerate** menu to
+update the member reports before aggregation. **Member postprocessing and
+reports, then campaign…** also runs the postprocess of each member that has
+one.
 
 ### Optional campaign scripts
 
@@ -477,14 +528,15 @@ from the **Regenerate** menu to update the member reports before aggregation.
 
 ## 7. Environment, timeouts and records
 
-Scripts inherit cocoa's environment. cocoa sets `COCOA_RUN_STATUS` to
-`COMPLETED` or `FAILED` for a job's `report` and `mail` scripts only (§6).
+Scripts inherit cocoa's environment. cocoa sets no variable for a script
+(§6).
 
 | Scripts | Default timeout |
 |---|---|
 | `check`, `launch`, `poll`, `cancel`, `mail` | 60 seconds |
 | `plan` | 120 seconds |
 | `deploy`, `report` | 600 seconds |
+| `postprocess` | 3600 seconds, or the `timeout` in its manifest table |
 | `visualize` | No timeout |
 
 ### Files created during a run
@@ -497,64 +549,110 @@ Scripts inherit cocoa's environment. cocoa sets `COCOA_RUN_STATUS` to
     members.json         # campaign report inputs
     mail.txt             # message generated by the mail script
     report/attachment/   # optional report attachments
+    data/                # postprocess data, when the job declares postprocess
   report/
     <id>.txt             # plain-text report
     <id>.html            # HTML report
 ```
 
 cocoa writes records atomically. Scripts may read `run.json` but must never
-modify it. The Agent treats `runs/` and `report/` as read-only. Report and
-mail scripts write their designated outputs when cocoa invokes them.
+modify it. The Agent treats `runs/` and `report/` as read-only. Postprocess,
+report and mail scripts write their designated outputs when cocoa invokes them.
 
 Run IDs start at zero within each experiment. Deleting a run removes its
-run directory, attachments and both report formats. Deleting a campaign
+run directory, attachments, postprocess data and both report formats. Deleting a campaign
 run also removes its member runs and earlier attempts. Deleting the newest
 run can free its ID for reuse (§12.1).
 
 ## 8. What a report should say
 
-A report should answer the question the Human set for the experiment.
-When a run fails, the report should include enough evidence to diagnose
-the failure without accessing the execution host.
-
-Reports omit fixed configuration lists in both text and HTML. For detailed
-execution settings, the Human or Agent can inspect the rendered submission
-script (for example, `runs/41/job.sbatch`) and the experiment logs. In the
-timing example, the comparison table needs the node count and wall time
-for each run.
+The Human opens a report to see the results of a known experiment. The
+Agent presents measurements, metrics defined for the experiment and the
+outcomes of predefined checks. Unless the Human explicitly requests
+analysis, the Agent omits trend summaries, explanations, evaluations and
+recommendations for further experiments.
 
 ### Report formats
 
-| Format | Recommended content |
+The Agent normally chooses one format for each job or campaign. The
+experiment's report script applies predefined validation criteria. A
+successful execution can still fail a numerical check.
+
+| What the Human needs to see | Format |
 |---|---|
-| Plain text | The result and the measurements that support it. |
-| HTML | Detailed analysis, tables, plots and diagnostics. |
-| Both | A plain-text summary with the supporting analysis in HTML. |
+| A smoke run, a simple check or one standalone value | Plain text on the run page, for example `PASS  residual 2.1e-07 < tolerance 1e-06` |
+| A comparison, trend, distribution or relationship between measurements | HTML with charts, available through **Open** |
+| A check worth reading on the run page independently of the charts | Both, with the check in plain text and the charts in HTML |
 
-cocoa displays plain text directly on the run page. About 12 lines fit
-before scrolling. **Open** displays the HTML report.
+A report is self-contained. The HTML embeds its charts and images in the
+file and does not link to attachments, to postprocess data or to other files
+of the run. **Save as…** copies only the report files, so a copy must be
+complete without them.
 
-### Recommended content
+### HTML layout
 
-1. **Result.** The first line states the conclusion and the decisive
-   measurement. For a numerical check, an example is
-   `PASS  residual 2.1e-07 < tolerance 1e-06`.
-2. **Execution details.** The report identifies the run and submission
-   IDs and the inputs that distinguish the runs being compared.
-3. **Validation.** Each stage lists its outcome and the evidence for it.
-4. **Diagnostics.** For a failure, the report identifies the affected
-   stage and includes relevant log excerpts, error lines and scheduler
-   messages.
-5. **Warnings.** Each distinct warning appears once with its count.
+1. **Title.** The Agent sets both the document's `<title>` and a visible
+   `<h1>` that identifies the experiment even when several reports are open.
+   Include the metric and distinguishing conditions. A run ID or timestamp
+   can distinguish repeated runs.
+2. **Charts.** Place the main results immediately below the heading. Put
+   parameters needed to read a chart in its title, axes or legend.
+3. **Experiment parameters.** Include any remaining high-level parameters
+   that distinguish the runs, if useful.
+4. **Method.** If needed, briefly describe how the script obtained the
+   displayed values, such as the number of repetitions, excluded warm-up
+   runs or the baseline for speedup.
+5. **Diagnostics.** Identify missing data, failed stages and relevant
+   warnings when present. Group repeated warnings and give their counts.
+   A report always describes a completed execution, because cocoa runs no
+   report for a failed one (§7.3.1). When a stage of a completed execution
+   failed, include the run and submission IDs and enough log excerpts to
+   investigate locally.
 
-Each experiment's report script defines its own validation criteria.
-Experiments can initially share a copy of the same script and adapt it
-independently. Shared utilities handle cluster access and data retrieval.
-The experiment's script retains responsibility for the verdict.
+Both formats omit fixed configuration lists and step-by-step execution
+logs. The rendered submission script (for example, `runs/41/job.sbatch`)
+and experiment logs retain the execution details.
 
-A campaign report should summarize the comparison in one table. Its script
-reads member reports through `members.json` and must not query the cluster
-again.
+### Chart design
+
+- Use a white background, restrained colors and the available viewer width.
+  Start with one or two charts per row. Give a complex chart a full row
+  and allow vertical scrolling so labels and legends stay legible.
+- Plot comparable series for one metric together. Separate different
+  metrics and keep colors consistent for each series across charts.
+  Label axes with quantities and units. Use comparable scales where useful.
+- Use lines for ordered trends and bars for discrete comparisons. Choose
+  linear or logarithmic axes to suit the data. Avoid dual axes, decorative
+  effects and 3D bars.
+- Make the main results readable on opening. Hover values, zoom and
+  interactive legends are optional.
+
+### Raw data attachments
+
+Keep raw data tables out of HTML. The job's report script saves measurements
+locally under `--attachment-dir`, retrieving them from the execution host
+when necessary. For a campaign, the report script combines the local
+member measurements and saves the data behind the charts in the campaign's
+own attachment directory. The Human can open these files with **Attachments**
+and reuse them in other tools.
+
+Prefer CSV with descriptive column names, units and the parameters needed
+to identify each observation. Preserve the original precision and, where
+available, individual measurements behind averages or other aggregates.
+Regeneration clears the attachment directory, so the script must recreate
+these files on each invocation.
+
+Attachments and postprocess data have different purposes. An attachment is
+an output of the report script: each report invocation writes it again.
+Postprocess data are the report's input: they stay in `runs/<id>/data/`.
+**Save as…** copies neither. A report script of a job with `postprocess`
+reads the reduced files from `--data-dir` and writes the tables behind its
+charts under `--attachment-dir`.
+
+For the campaign in section 6, the HTML heading could read **Fine-mesh solver
+wall time at 256 and 512 nodes**. A bar chart compares wall time in seconds
+at the two node counts. The script saves the measurements in
+`timings.csv` with columns `nodes`, `run_id` and `wall_time_s`.
 
 ## 9. Keeping a library of experiments
 

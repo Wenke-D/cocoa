@@ -10,9 +10,9 @@ afterEach(cleanup_temp_dirs)
 describe('refresh', () => {
   // A record still "launching" in a cocoa that holds no script for it is a
   // previous cocoa's leftover (§10): the stdout that carried its submission id
-  // died with that process, so refresh moves it to ERROR rather than leaving
+  // died with that process, so refresh ends it LAUNCH_FAILED rather than leaving
   // a run that can never advance.
-  it('sweeps a launch orphaned by a crash to ERROR on refresh', async () => {
+  it('sweeps a launch orphaned by a crash to LAUNCH_FAILED on refresh', async () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'interrupted')
     // A slow script stands in for a cocoa that died mid-launch: a second
@@ -24,7 +24,7 @@ describe('refresh', () => {
     const reopened = engine(dir)
     await refresh_to_rest(reopened)
     const record = reopened.job(job).runs.record(run_id)
-    expect(record.status).toBe('ERROR')
+    expect(record.status).toBe('LAUNCH_FAILED')
     expect(record.error).toContain('closed')
 
     crashed.close()
@@ -32,7 +32,7 @@ describe('refresh', () => {
 
   // The run ended while cocoa was closed. The next cocoa learns it from the
   // first poll, and the report that follows may take minutes: the tick that
-  // starts it answers at once, with the run at ANALYZING for the window to show.
+  // starts it answers at once, with the run at REPORTING for the window to show.
   it('starts a report and answers while the script still runs', async () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'overnight')
@@ -50,10 +50,10 @@ describe('refresh', () => {
     expect(today.job(job).runs.record(run_id).status).toBe('COMPLETED')
 
     expect((await today.refresh()).reports_run).toBe(1)
-    expect(today.job(job).runs.record(run_id).status).toBe('ANALYZING')
+    expect(today.job(job).runs.record(run_id).status).toBe('REPORTING')
     expect(exists(job, 'report', `${run_id}.txt`)).toBe(false)
     // The script is still running: a tick meanwhile does not start it again,
-    // and does not poll the run, whose answer would land on ANALYZING.
+    // and does not poll the run, whose answer would land on REPORTING.
     const meanwhile = await today.refresh()
     expect(meanwhile.reports_run).toBe(0)
     expect(meanwhile.polls).toBe(0)
@@ -65,7 +65,7 @@ describe('refresh', () => {
       'STARTING',
       'RUNNING',
       'COMPLETED',
-      'ANALYZING',
+      'REPORTING',
       'SUCCEEDED'
     ])
     expect(exists(job, 'report', `${run_id}.txt`)).toBe(true)
@@ -88,7 +88,7 @@ describe('refresh', () => {
         .map((view) => view.record?.status)
 
     expect((await cocoa.refresh()).reports_run).toBe(1)
-    expect(statuses().sort()).toEqual(['ANALYZING', 'COMPLETED'])
+    expect(statuses().sort()).toEqual(['COMPLETED', 'REPORTING'])
     write(job, 'let-go', '')
     await cocoa.reporting.settle()
     expect((await cocoa.refresh()).reports_run).toBe(1)

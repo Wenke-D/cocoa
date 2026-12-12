@@ -21,7 +21,7 @@ Starting a Job begins execution directly. A start means *launched*: the run
 exists, visibly `STARTING`, from the moment its launch script is spawned. The
 script's answer arrives in its own time and is collected by the refresh tick —
 a submission id completes the record; a failure or timeout moves the run to
-`ERROR` with the output attached. Only a script that cannot be spawned at all
+`LAUNCH_FAILED` with the output attached. Only a script that cannot be spawned at all
 refuses the start itself, because that is a folder problem the submitter can
 act on now.
 
@@ -30,10 +30,10 @@ running before anyone walks away, so a close with a launch still unanswered
 is the rare worst case, not one worth a grace period — cocoa handles it by
 being honest instead of by waiting. An answer that already arrived is still
 collected on the way out; a script that has not answered is killed and its
-run moved to `ERROR` at the close, recording that cocoa closed too soon and
+run moved to `LAUNCH_FAILED` at the close, recording that cocoa closed too soon and
 the run can no longer be tracked (§10). Only a *crash* leaves a run
 mid-launch with nothing recorded; the next refresh finds it and moves it to
-`ERROR`, because the stdout that carried its submission id died with the
+`LAUNCH_FAILED`, because the stdout that carried its submission id died with the
 process that read it.
 
 Starting a Campaign returns a **plan** — a list of `(existing Job, parameters)` calls,

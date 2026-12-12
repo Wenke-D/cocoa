@@ -35,55 +35,55 @@ exist, or nothing was created.
 agent's call (§43): same lookup, same validation, same guarded engine, one
 word on the record (§10.6).
 
-## 26.1 Memory Is the Truth
+## 26.1 In-memory State and Persistence
 
-The engine holds the domain in memory. Reads never touch disk. Writes go to
-memory first and are then written through to the experiment folders, so the
-folders stay the record ([convention §12](../convention/12-what-cocoa-writes.md)) without being on the read path.
+The engine reads run records from memory. It applies changes in memory
+and writes them to the experiment folders
+([convention §12](../convention/12-what-cocoa-writes.md)).
 
-cocoa's own files are cocoa's alone: run records are read once, when a folder
-is first seen (the workspace opens, or the scan finds it), and never re-scanned — an
-outside edit shows up at the next open, not the next tick. Manifests stay the
-user's authored files, so each refresh tick scans the workspace and re-reads each
-`cocoa.toml` (convention §5.1). An edit, a new folder or a lost one lands
-within 3 s.
+The engine loads run records when it first discovers an experiment folder.
+External edits to those records become visible when the workspace reopens.
+On each refresh, the engine scans the workspace for added and removed folders
+and reloads each `cocoa.toml` (convention §5.1).
 
-The engine keeps no file of its own. The directory says which experiments
-there are, and the experiments' own records give the next run id (convention
-§5.4). In memory there are two maps, of `Job` and `Campaign`. Each entry holds
-its manifest as last read and its runs, and there is no type over both. A
-folder whose manifest breaks stays on its side with the error. A manifest that
-changes kind moves the folder across.
+The engine maintains separate maps for jobs and campaigns. Each entry holds
+the manifest and run records for one experiment. If a manifest becomes
+invalid, the entry stays in its current map with the validation error. If the
+manifest changes kind, the engine moves the entry to the corresponding map.
+The engine derives the next run ID from the experiment's records (§5.4).
 
-`close()` ends an engine when its window closes. It abandons the deploys and
-launches in flight (convention §10), and kills the poll, report and mail
-scripts that run. A killed report stays due for the next open. After that, the engine refuses every
-write, because another engine may have the folder.
+When the workspace window closes, `close()` marks interrupted deployments and
+launches as errors (convention §10) and stops active poll, postprocess,
+report and mail scripts. The engine rejects further writes to the workspace.
+When the workspace reopens, cocoa retries interrupted postprocesses and
+reports. The run record identifies the pending step, so a postprocess that
+ended before the close does not run again (convention §7.9).
 
 ## 26.2 Guarded Writes, No Queue
 
-There is no queue on the engine. Synchronous work is atomic on the event loop
-for free; the only interleaving points are the `await`s around scripts, and
-every write that follows one guards itself against the world having moved:
+Engine operations can run while a script is in progress. After an `await`,
+each operation must verify that its write is still valid.
 
-- `poll_run` records its run's `history.length` before its script and drops
-  an answer formed before any later change — the stale poll that used to
-  write the pre-cancel status back over `CANCELLING` now lands on nothing.
-  The run's next poll re-asks with fresh eyes.
-- `cancel_run` re-checks cancellability after its script: a run that ended on
-  its own meanwhile keeps its own ending.
-- `start_job` reserves the run id and its record in the same synchronous
-  stretch that picked the id, before the spawn's `await`, so two concurrent
-  starts cannot share an id.
-- Refreshes are single-flight (`refresh.ts`): the clock's tick is dropped
-  while one runs, a person's waits and then answers — so two harvests never
-  overlap. The polls and reports that a tick starts outlive it (§27.3). A run
-  has at most one poll and one report in flight (`underway.ts`), so neither
-  script overlaps itself.
+- `poll_run` records `history.length` before starting the poll script. If the
+  status history changes before the script returns, the engine discards the
+  result. For example, a poll started before cancellation cannot overwrite
+  a subsequent transition to `CANCELLING`.
+- `cancel_run` checks again after the cancel script finishes. It sets
+  `CANCELLING` only if the run is still cancellable.
+- `start_job` allocates the run ID and creates its record in one synchronous
+  step before starting the launch script. Concurrent starts therefore receive
+  distinct IDs.
 
-The price of no queue is this discipline: a new write placed after an `await`
-must bring its own guard. The prize is that a cancel or a start runs the
-moment it is asked, never behind a slow poll.
+- `postprocess_run` checks after the script returns that the workspace is
+  still open and the run still exists. Otherwise it writes nothing and
+  leaves the staging directory for the next attempt to remove.
+
+The bridge allows only one refresh at a time per workspace (§27.3). Polls,
+postprocesses and reports can continue after a refresh ends. The engine uses
+separate `Underway` instances to track active polls, postprocesses and
+reports by experiment folder and run ID, preventing duplicate invocations of
+a script for a run. A run's report does not start while its record marks a
+postprocess as pending, so the two scripts never run together for one run.
 
 ## 26.3 The Backend Judges Change
 
@@ -119,12 +119,21 @@ Rules that make this safe:
 
 ## 26.4 Notices
 
-A refresh that fails sends a `notice` event. The engine refreshes every three
-seconds. A poll that failed stays in the report of every tick until a later
-poll of that run succeeds (§27.3). So a cluster answering badly answers badly
-on every tick. The question worth putting on screen is never "did this pass
-fail" but "is this a new failure". `src/main/bridge/notices.ts` announces a failure once and then holds still
-while it repeats.
+The engine tracks poll errors by run. Each refresh includes the first
+outstanding poll error for each job. The engine clears a run's error when
+a later poll returns without an exception, the run disappears or the run
+is no longer eligible for polling. A valid `UNREACHABLE` response updates
+the run status without raising a script error (convention §10).
 
-A refresh the user asked for always answers, including `Refreshed.` when there
-is nothing else to say. Errors stay until dismissed; anything else fades.
+The bridge summarizes refresh errors in `src/main/bridge/notices.ts`. It
+shows the first error message and the number of additional errors, if any.
+
+- **Automatic refresh.** The bridge sends a `notice` when the error summary
+  changes or an error recurs after a successful refresh. It suppresses
+  consecutive identical summaries.
+- **Manual refresh.** When the Human selects **Refresh now**, the bridge
+  sends the error summary or `Refreshed.` on success.
+
+The renderer displays one notice at a time. A new notice replaces the
+previous one. Informational notices expire after four seconds. Errors
+remain visible until the Human dismisses them or another notice replaces them.

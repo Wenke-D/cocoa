@@ -11,7 +11,6 @@ import { EngineError } from './errors'
 import type { Campaign } from './campaign/campaign'
 import { replacing_in } from './campaign/replace'
 import type { Job } from './job/job'
-import { report_owed } from './record'
 import { report_path } from './report_paths'
 import { locked_refusal } from './report_lock'
 import { is_terminal } from './status'
@@ -22,9 +21,8 @@ import { is_terminal } from './status'
  * a run cocoa cannot see may still be running, and deleting its record would
  * be the one way to never find out. A run a campaign dispatched is refused
  * outright, whatever its status: it is part of a fan-out, and the fan-out
- * is deleted whole, from the campaign's side. A FAILED run whose report has
- * not landed yet waits for it, and a run whose report is locked (§7.3.3)
- * waits to be unlocked.
+ * is deleted whole, from the campaign's side. A run whose report is locked
+ * (§7.3.3) waits to be unlocked.
  */
 export function delete_run(job: Job, run_id: number): void {
   const record = job.runs.record(run_id)
@@ -40,9 +38,6 @@ export function delete_run(job: Job, run_id: number): void {
       `run ${run_id} (${record.status}) is not finished and cannot be deleted; ` +
         `cancel it first, and let the cancellation land`
     )
-  }
-  if (report_owed(record)) {
-    throw EngineError.validation(`${report_running(`run ${run_id}`)}; delete it once it lands`)
   }
   if (record.report_locked === true) {
     throw locked_refusal(`run ${run_id}`, 'delete the run')
@@ -98,12 +93,6 @@ export function delete_campaign_run(engine: Engine, campaign: Campaign, run_id: 
         'delete the campaign run'
       )
     }
-    if (member.record !== null && report_owed(member.record)) {
-      throw EngineError.validation(
-        `${report_running(`member run ${member.run_id} of \`${member.job_name}\``)}; ` +
-          `delete the campaign run once it lands`
-      )
-    }
   }
   for (const member of members) {
     if (member.job_path !== null && member.record !== null) {
@@ -113,15 +102,6 @@ export function delete_campaign_run(engine: Engine, campaign: Campaign, run_id: 
   }
   remove_run_files(campaign.path, run_id)
   campaign.runs.drop(run_id)
-}
-
-/**
- * A failed run's report still to land (§7.3.1). Its script writes
- * `report/<id>.*` when it finishes, and a deletion before then would leave
- * those files to the next run that takes the id (§5).
- */
-function report_running(run: string): string {
-  return `${run} is FAILED and its report is still running`
 }
 
 function remove_run_files(folder: string, run_id: number): void {

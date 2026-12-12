@@ -26,6 +26,26 @@ export function job_folder(dir: string, name: string): string {
 }
 
 /**
+ * A copy of the shared job fixture that has a `[postprocess]`: the scripts of
+ * `tests/fixtures/postprocess` laid over it — the postprocess, and a report
+ * that reads the data — and the table added to its manifest.
+ */
+export function postprocess_job_folder(dir: string, name: string): string {
+  const folder = job_folder(dir, name)
+  fs.cpSync(path.join(FIXTURES, 'postprocess'), folder, { recursive: true })
+  fs.appendFileSync(
+    path.join(folder, 'cocoa.toml'),
+    '\n[postprocess]\ncommand = "./postprocess.sh"\n'
+  )
+  return folder
+}
+
+/** Which runs the fixture's postprocess has been started for, in order. */
+export function postprocesses(job: string): string[] {
+  return exists(job, 'postprocesses') ? read_text(job, 'postprocesses').trim().split('\n') : []
+}
+
+/**
  * A copy of the shared campaign fixture, whose plan dispatches one call per
  * named job. `plan_lines` rewrites that plan for tests that need a bad one.
  */

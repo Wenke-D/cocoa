@@ -28,8 +28,8 @@ cocoa-electron/
 │   │   ├── log.ts                 #   how the process prints
 │   │   ├── engine/                #   the domain — no Electron import anywhere
 │   │   │   ├── engine.ts          #     Engine: the memory plus the operations over it
-│   │   │   ├── config.ts          #     the script timeouts, and how many polls and reports run at once
-│   │   │   ├── refresh.ts         #     the refresh tick (§7.5, §10)
+│   │   │   ├── config.ts          #     script timeouts and concurrency limits
+│   │   │   ├── refresh.ts         #     workspace refresh and report scheduling (§27.3)
 │   │   │   ├── memory.ts          #     the in-memory truth, written through to folders
 │   │   │   ├── scan.ts            #     the experiment folders of a workspace (convention §5.1)
 │   │   │   ├── runs.ts            #     one folder's runs/, read once
@@ -38,6 +38,7 @@ cocoa-electron/
 │   │   │   │   ├── start.ts       #       validate, render, check, launch (§7.1)
 │   │   │   │   ├── check.ts       #       CURRENT / STALE / CONFLICT (§7.5)
 │   │   │   │   ├── poll.ts        #       (§7.2)
+│   │   │   │   ├── postprocess.ts #       the optional step before the report (§7.9)
 │   │   │   │   ├── report.ts      #       automatic and by hand (§7.3)
 │   │   │   │   └── cancel.ts      #       (§7.4)
 │   │   │   ├── campaign/          #     a campaign: the Campaign class, and its operations
@@ -50,9 +51,10 @@ cocoa-electron/
 │   │   │   ├── job_gates.ts       #     one start at a time checks or deploys a job (§7.5)
 │   │   │   ├── deploys.ts         #     deploy scripts not yet answered (§7.6)
 │   │   │   ├── in_flight.ts       #     launch scripts not yet answered (§7.1)
-│   │   │   ├── polls.ts           #     the polls a tick starts and does not wait for (§7.2)
-│   │   │   ├── underway.ts        #     work a tick does not wait for, one piece per run (§27.3)
+│   │   │   ├── polls.ts           #     poll scheduling and outstanding errors (§27.3, §26.4)
+│   │   │   ├── underway.ts        #     active tasks by experiment folder and run ID (§26.2)
 │   │   │   ├── report_paths.ts    #     report/<id>.txt and .html
+│   │   │   ├── data_dir.ts        #     runs/<id>/data/ and its staging directory (§7.9)
 │   │   │   ├── manifest.ts        #     cocoa.toml, fully validated
 │   │   │   ├── params.ts          #     what a start must supply, checked the same on every way in
 │   │   │   ├── template.ts        #     analyze / render (§15.2)
@@ -73,8 +75,8 @@ cocoa-electron/
 │   │   │   ├── operations.ts      #     the asks as plain functions over the engine (§26)
 │   │   │   ├── publish.ts         #     the model, and turning its changes into events
 │   │   │   ├── sync.ts            #     diff_worlds — the backend judges change (§26.3)
-│   │   │   ├── refresh.ts         #     the tick
-│   │   │   └── notices.ts         #     announce once, then hold still (§26.4)
+│   │   │   ├── refresh.ts         #     automatic and manual refresh requests (§27.3)
+│   │   │   └── notices.ts         #     refresh summaries and duplicate suppression (§26.4)
 │   │   ├── shell/                 #   the desktop app around the server
 │   │   │   ├── windows.ts         #     the windows and their workspaces: opening, closing
 │   │   │   ├── window.ts          #     one window: making it, sending to it, its geometry
@@ -107,6 +109,7 @@ cocoa-electron/
 │           ├── overlays.svelte.ts #   the modals and what confirming one asks
 │           ├── notice.ts          #   the one transient message
 │           ├── commands.ts        #   asks with no modal: open folder, re-run report, refresh
+│           ├── regenerate.ts      #   the modes a report can be regenerated in (§17.5)
 │           ├── prefill.svelte.ts  #   a past run's parameters, used again (§22.6)
 │           ├── ui_state.ts        #   UiState, sanitize (§32)
 │           ├── journal.ts         #   what happened, in a sentence, from each event (§11.1)
@@ -119,7 +122,7 @@ cocoa-electron/
 │           │   └── components/    #   ActivityBar; Sidebar hosting Explorer, ActiveRuns,
 │           │       │              #   Events under a ViewTitle; StatusBar, StatusPill,
 │           │       │              #   Breadcrumbs, ModalFrame, CancelModal, DeleteModal,
-│           │       │              #   RunFacts
+│           │       │              #   RunFacts, DataFact
 │           │       └── ui/        #   shadcn-svelte: Button, Dialog, ContextMenu,
 │           │                      #   Input, Label, Spinner, Select, Checkbox,
 │           │                      #   Textarea — copied-in, owned source
@@ -129,7 +132,7 @@ cocoa-electron/
 │
 ├── scripts/drive.mjs + scenarios/ # drive the built app (§28)
 └── tests/                         # vitest (§37)
-    └── fixtures/                  #   the two folders the suites copy and drive
+    └── fixtures/                  #   the folders the suites copy and drive
 ```
 
 Beside it in the repository:

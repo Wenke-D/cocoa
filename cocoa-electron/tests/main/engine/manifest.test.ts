@@ -430,6 +430,48 @@ params = []
     expect(load_manifest(dir).visualize?.words).toEqual(['./v'])
   })
 
+  it('takes an optional postprocess, a command and its own timeout, on a job only (§7.9)', () => {
+    const dir = temp_dir()
+    write(dir, 'job.sbatch.tmpl', TEMPLATE)
+    write(dir, 'cocoa.toml', VALID_JOB)
+    const plain = load_manifest(dir)
+    expect(plain.kind === 'job' && plain.postprocess).toBeNull()
+
+    write(dir, 'cocoa.toml', VALID_JOB + '\n[postprocess]\ncommand = "./postprocess.py --fast"\n')
+    const bare = load_manifest(dir)
+    expect(bare.kind === 'job' && bare.postprocess).toMatchObject({
+      words: ['./postprocess.py', '--fast'],
+      timeout: null
+    })
+
+    write(dir, 'cocoa.toml', VALID_JOB + '\n[postprocess]\ncommand = "./p"\ntimeout = 7200\n')
+    const timed = load_manifest(dir)
+    expect(timed.kind === 'job' && timed.postprocess?.timeout).toBe(7_200_000)
+
+    write(dir, 'cocoa.toml', VALID_JOB + '\n[postprocess]\n')
+    expect(refused(dir)).toContain('missing required key `[postprocess].command`')
+    for (const timeout of ['0', '-5', '"an hour"']) {
+      write(
+        dir,
+        'cocoa.toml',
+        VALID_JOB + `\n[postprocess]\ncommand = "./p"\ntimeout = ${timeout}\n`
+      )
+      expect(refused(dir)).toContain('`[postprocess].timeout` must be a positive number of seconds')
+    }
+    write(dir, 'cocoa.toml', VALID_JOB + '\n[postprocess]\ncommand = "./p"\nparams = []\n')
+    expect(refused(dir)).toContain('unknown field `params`')
+    write(dir, 'cocoa.toml', VALID_JOB.replace('kind ', 'postprocess = "./p"\nkind '))
+    expect(refused(dir)).toContain('`postprocess` must be a table')
+
+    write(
+      dir,
+      'cocoa.toml',
+      'kind = "campaign"\nname = "c"\n[plan]\ncommand = "./p"\nparams = []\n' +
+        '[report]\ncommand = "./r"\n[postprocess]\ncommand = "./p"\n'
+    )
+    expect(refused(dir)).toContain('unknown field `postprocess`')
+  })
+
   it('rejects a command that does not split into words', () => {
     const dir = temp_dir()
     write(

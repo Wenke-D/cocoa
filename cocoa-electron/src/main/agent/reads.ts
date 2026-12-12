@@ -8,6 +8,7 @@ import { is_active } from '@shared/run_status'
 import type { Maybe } from '@shared/maybe'
 import { empty, some } from '@shared/maybe'
 import { attachment_dir } from '../engine/attachments'
+import { data_dir } from '../engine/data_dir'
 import { report_path } from '../engine/report_paths'
 import type { AgentResponse } from './answer'
 import { failure, json } from './answer'
@@ -55,6 +56,17 @@ function attachments_location(folder: string, run_id: string, attachments: numbe
   return attachments > 0 ? attachment_dir(folder, run_id) : null
 }
 
+/**
+ * A run's postprocess as an agent reads it, or `null` when its job has no
+ * postprocess script: the last attempt, and when the data it can use were
+ * written. `error` beside a `data_at` means the data are an earlier attempt's.
+ */
+function postprocess_of(run: JobRun): object | null {
+  return run.postprocess === null
+    ? null
+    : { at: run.postprocess.at, error: run.postprocess.error, data_at: run.postprocess.data_at }
+}
+
 /** A run's mail as an agent reads it, or `null` when its experiment has no mail script. */
 function mail_of(mail: RunMail | null): object | null {
   return mail === null
@@ -98,15 +110,16 @@ export function job_detail(world: World, name: string): AgentResponse {
         query_health: run.query_health,
         error: run.error,
         report_running: run.report === 'Generating',
-        report_error: run.report_error,
         report_locked: run.report_locked,
+        postprocess: postprocess_of(run),
         mail: mail_of(run.mail),
         deploy: run.deploy,
         location: {
           run_dir: run_dir,
           record: path.join(run_dir, 'run.json'),
           report: report_location(folder, run.id, run.report).or_null(),
-          attachments: attachments_location(folder, run.id, run.attachments)
+          attachments: attachments_location(folder, run.id, run.attachments),
+          data: (run.postprocess?.data_at ?? null) !== null ? data_dir(folder, run.id) : null
         }
       }
     })
