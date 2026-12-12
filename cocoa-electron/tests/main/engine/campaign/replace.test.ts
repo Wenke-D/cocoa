@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { Engine } from '../../../../src/main/engine/engine'
 import { build_world } from '../../../../src/main/engine/world'
 import type { CampaignMembersFile } from '../../../../src/main/engine/record'
-import { engine, settle } from '../../../support/engine'
+import { engine, refresh_to_rest, settle } from '../../../support/engine'
 import { failure, throws } from '../../../support/failure'
 import { exists, read_text, write } from '../../../support/files'
 import { campaign_folder, job_folder } from '../../../support/fixtures'
@@ -33,8 +33,8 @@ describe('running a campaign call again', () => {
     await settle(cocoa)
     write(good, 'poll-state', 'COMPLETED')
     write(bad, 'poll-state', 'FAILED diverged')
-    await cocoa.refresh()
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
+    await refresh_to_rest(cocoa)
     expect(cocoa.campaign_status(campaign, start.run_id).status).toBe('FAILED')
     return { good, bad, campaign, cocoa, run_id: start.run_id }
   }
@@ -68,8 +68,8 @@ describe('running a campaign call again', () => {
     expect(step).toMatchObject({ run_id: '1', attempts: ['0'] })
 
     write(s.bad, 'poll-state', 'COMPLETED')
-    await s.cocoa.refresh()
-    await s.cocoa.refresh()
+    await refresh_to_rest(s.cocoa)
+    await refresh_to_rest(s.cocoa)
     expect(s.cocoa.campaign_status(s.campaign, s.run_id).status).toBe('SUCCEEDED')
     const members = JSON.parse(
       read_text(s.campaign, 'runs', String(s.run_id), 'members.json')
@@ -89,7 +89,7 @@ describe('running a campaign call again', () => {
     write(s.bad, 'poll-state', 'RUNNING')
     await s.cocoa.replace_member(s.campaign, s.run_id, 0, s.bad, { size: '1' }, { gpu: '0' })
     await settle(s.cocoa)
-    await s.cocoa.refresh()
+    await refresh_to_rest(s.cocoa)
     expect(await failure(s.cocoa.replace_member(s.campaign, s.run_id, 1, s.bad, {}, {}))).toBe(
       'run 1 of `job-b` (RUNNING) is not finished'
     )
@@ -140,7 +140,7 @@ describe('running a campaign call again', () => {
     const s = await failed_sweep()
     await s.cocoa.replace_member(s.campaign, s.run_id, 0, s.bad, { size: '1' }, { gpu: '0' })
     await settle(s.cocoa)
-    await s.cocoa.refresh()
+    await refresh_to_rest(s.cocoa)
     expect(s.cocoa.job(s.bad).runs.record(1).status).toBe('FAILED')
 
     s.cocoa.set_report_lock(s.bad, 0, true)

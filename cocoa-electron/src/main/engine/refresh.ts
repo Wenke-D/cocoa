@@ -9,11 +9,18 @@ import { apply_status, now_stamp } from './record'
 import { is_terminal } from './status'
 import type { Status } from './status'
 
+/**
+ * What a tick has to say: what it did itself, and what the scripts it does
+ * not wait for have done since the tick before.
+ */
 export interface RefreshReport {
+  /** Polls this tick started. */
   polls: number
   poll_changes: [number, Status][]
   poll_warnings: string[]
+  /** The poll failures that stand, the first of each job (§10). */
   poll_errors: EngineError[]
+  /** Reports this tick started. */
   reports_run: number
   report_errors: EngineError[]
   /** Mails cocoa owed a run and could not send (§7.8). */
@@ -22,14 +29,8 @@ export interface RefreshReport {
   launch_errors: EngineError[]
 }
 
-/**
- * One refresh tick (§7.5, §10): harvest, reconcile disk → memory, poll,
- * auto-report, release campaigns waiting on their members, campaign reports. Deploys are harvested before launches: a
- * deploy that landed spawns the launches waiting on it.
- */
-export async function refresh(engine: Engine): Promise<RefreshReport> {
-  const deploy_errors = await engine.deploys.harvest()
-  const report: RefreshReport = {
+export function no_findings(): RefreshReport {
+  return {
     polls: 0,
     poll_changes: [],
     poll_warnings: [],
@@ -37,132 +38,179 @@ export async function refresh(engine: Engine): Promise<RefreshReport> {
     reports_run: 0,
     report_errors: [],
     mail_errors: [],
-    launch_errors: [...deploy_errors, ...engine.in_flight.harvest()]
+    launch_errors: []
   }
+}
 
-  // A workspace closed during one of the awaits below is another engine's to
-  // act on by now (§5.3), so the pass stops where it is.
+/**
+ * One refresh tick (§7.5, §10): harvest, reconcile disk → memory, start the
+ * polls and the reports that are due, release campaigns waiting on their
+ * members, start the campaign reports. Deploys are harvested before launches:
+ * a deploy that landed spawns the launches waiting on it.
+ *
+ * The tick waits for no poll, report or mail script (architecture §27.3):
+ * each lands on its record when it returns, and a later tick tells of it.
+ * `wait_for_polls` is a person's refresh: the tick answers once the polls in
+ * flight have, so the answer tells of them.
+ */
+export async function refresh(engine: Engine, wait_for_polls = false): Promise<RefreshReport> {
+  const deploy_errors = await engine.deploys.harvest()
+  engine.findings.launch_errors.push(...deploy_errors, ...engine.in_flight.harvest())
+
+  // A workspace closed during an await here is another engine's to act on
+  // by now (§5.3), so the pass stops where it is.
   if (engine.closed) {
-    return report
+    return take_findings(engine)
   }
   engine.reconcile()
+  fail_leftovers(engine)
 
-  for (const job of engine.jobs()) {
+  engine.findings.polls += engine.polls.start_due()
+  if (wait_for_polls) {
+    await engine.polls.settle()
     if (engine.closed) {
-      return report
+      return take_findings(engine)
     }
+  }
+
+  start_job_reports(engine)
+
+  // A campaign waiting on its members' regenerated reports (§8.3) is due once
+  // they have landed.
+  engine.findings.report_errors.push(...release_awaiting(engine))
+  start_campaign_reports(engine)
+  return take_findings(engine)
+}
+
+/** What has landed since the last tick answered, with the poll failures that stand. */
+function take_findings(engine: Engine): RefreshReport {
+  const report = engine.findings
+  engine.findings = no_findings()
+  report.poll_errors = engine.polls.errors()
+  return report
+}
+
+/**
+ * A run still "launching" whose script this engine is not holding is a
+ * previous session's leftover (§10): the stdout that carried its submission
+ * id died with that process. One still deploying is the same, a stage
+ * earlier: nothing will launch it now (§7.6).
+ */
+function fail_leftovers(engine: Engine): void {
+  for (const job of engine.jobs()) {
     if (job.manifest === null) {
       continue
     }
-    report.polls += 1
-    try {
-      const poll = await engine.poll_job(job.path)
-      report.poll_changes.push(...poll.changed)
-      report.poll_warnings.push(...poll.warnings)
-    } catch (cause) {
-      report.poll_errors.push(as_engine_error(job.path, cause))
+    for (const run_view of job.runs.all()) {
+      const record = run_view.record
+      if (
+        record === null ||
+        record.submission_id !== '' ||
+        is_terminal(record.status) ||
+        engine.in_flight.holds(job.path, run_view.run_id) ||
+        engine.deploys.holds(job.path, run_view.run_id)
+      ) {
+        continue
+      }
+      const deploying = record.status === 'DEPLOYING'
+      apply_status(record, 'ERROR', now_stamp())
+      record.error = deploying
+        ? 'cocoa closed while the deploy script was running; the run was never launched'
+        : 'cocoa closed while the launch script was running; the submission id is lost'
+      try {
+        job.runs.write(record)
+      } catch (cause) {
+        engine.findings.report_errors.push(as_engine_error(job.path, cause))
+      }
+    }
+  }
+}
+
+/**
+ * Starts every due report, as far as the limit allows: a completed run's,
+ * and a FAILED run's owed one (§7.3.1) — whether poll or a person (§7.3.2)
+ * made it due. A run already FAILED on disk before that rule owes nothing.
+ * The run's mail follows its report (§7.8).
+ */
+function start_job_reports(engine: Engine): void {
+  for (const job of engine.jobs()) {
+    if (job.manifest === null) {
+      continue
     }
     for (const run_view of job.runs.all()) {
-      if (engine.closed) {
-        return report
+      if (engine.reporting.count() >= engine.config.report_limit) {
+        return
       }
       const record = run_view.record
-      if (record === null) {
-        continue
-      }
-      // A run still "launching" whose script this engine is not holding
-      // is a previous session's leftover (§10): the stdout that carried
-      // its submission id died with that process. One still deploying is
-      // the same, a stage earlier: nothing will launch it now (§7.6).
       if (
-        record.submission_id === '' &&
-        !is_terminal(record.status) &&
-        !engine.in_flight.holds(job.path, run_view.run_id) &&
-        !engine.deploys.holds(job.path, run_view.run_id)
+        record === null ||
+        !reportable(record, 'auto') ||
+        engine.reporting.holds(job.path, run_view.run_id)
       ) {
-        const deploying = record.status === 'DEPLOYING'
-        apply_status(record, 'ERROR', now_stamp())
-        record.error = deploying
-          ? 'cocoa closed while the deploy script was running; the run was never launched'
-          : 'cocoa closed while the launch script was running; the submission id is lost'
-        try {
-          job.runs.write(record)
-        } catch (cause) {
-          report.report_errors.push(as_engine_error(job.path, cause))
-        }
         continue
       }
-      // Every due report: a completed run's, and a FAILED run's owed one
-      // (§7.3.1) — whether poll or a person (§7.3.2) made it due. A run
-      // already FAILED on disk before that rule owes nothing.
-      if (reportable(record, 'auto')) {
-        report.reports_run += 1
+      engine.findings.reports_run += 1
+      engine.reporting.start(job.path, run_view.run_id, async () => {
         try {
           await engine.report_run(job.path, run_view.run_id, 'auto')
         } catch (cause) {
-          report.report_errors.push(as_engine_error(job.path, cause))
-          continue
+          engine.findings.report_errors.push(as_engine_error(job.path, cause))
+          return
         }
-        await mail(engine, job.path, run_view.run_id, report)
-      }
+        await mail(engine, job.path, run_view.run_id)
+      })
     }
   }
+}
 
-  if (engine.closed) {
-    return report
-  }
-
-  // A campaign waiting on its members' regenerated reports (§8.3) is due once
-  // they have landed, which this tick's job reports may just have done.
-  report.report_errors.push(...release_awaiting(engine))
-
+/** Starts the report of every campaign run whose members have all succeeded (§8.3). */
+function start_campaign_reports(engine: Engine): void {
   for (const campaign of engine.campaigns()) {
     if (campaign.manifest === null) {
       continue
     }
     for (const run_view of campaign.runs.all()) {
-      if (engine.closed) {
-        return report
+      if (engine.reporting.count() >= engine.config.report_limit) {
+        return
       }
       const record = run_view.record
-      if (record === null) {
-        continue
-      }
-      const needs_report = record.report === undefined || !record.report.attempted
-      if (!needs_report) {
+      if (
+        record === null ||
+        record.report?.attempted === true ||
+        engine.reporting.holds(campaign.path, run_view.run_id)
+      ) {
         continue
       }
       try {
-        const status = engine.campaign_status(campaign.path, run_view.run_id)
-        if (status.status === 'ANALYZING') {
-          report.reports_run += 1
-          await engine.campaign_report(campaign.path, run_view.run_id)
-        } else {
+        if (engine.campaign_status(campaign.path, run_view.run_id).status !== 'ANALYZING') {
           continue
         }
       } catch (cause) {
-        report.report_errors.push(as_engine_error(campaign.path, cause))
+        engine.findings.report_errors.push(as_engine_error(campaign.path, cause))
         continue
       }
-      await mail(engine, campaign.path, run_view.run_id, report)
+      engine.findings.reports_run += 1
+      engine.reporting.start(campaign.path, run_view.run_id, async () => {
+        try {
+          await engine.campaign_report(campaign.path, run_view.run_id)
+        } catch (cause) {
+          engine.findings.report_errors.push(as_engine_error(campaign.path, cause))
+          return
+        }
+        await mail(engine, campaign.path, run_view.run_id)
+      })
     }
   }
-  return report
 }
 
 /** Sends the mail of a run whose report has just landed, when cocoa owes it one (§7.8). */
-async function mail(
-  engine: Engine,
-  folder: string,
-  run_id: number,
-  report: RefreshReport
-): Promise<void> {
+async function mail(engine: Engine, folder: string, run_id: number): Promise<void> {
   if (engine.closed) {
     return
   }
   try {
     await engine.send_due_mail(folder, run_id)
   } catch (cause) {
-    report.mail_errors.push(as_engine_error(folder, cause))
+    engine.findings.mail_errors.push(as_engine_error(folder, cause))
   }
 }

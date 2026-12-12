@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { engine, settle } from '../../support/engine'
+import { engine, refresh_to_rest, settle } from '../../support/engine'
 import { failure, throws } from '../../support/failure'
 import { write, write_script } from '../../support/files'
 import { campaign_folder, job_folder } from '../../support/fixtures'
@@ -149,7 +149,7 @@ describe('a closed workspace', () => {
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
 
-    const pass = cocoa.refresh()
+    const pass = refresh_to_rest(cocoa)
     while (!fs.existsSync(path.join(job, 'reporting'))) {
       await new Promise((resolve) => setTimeout(resolve, 10))
     }

@@ -28,7 +28,7 @@ cocoa-electron/
 │   │   ├── log.ts                 #   how the process prints
 │   │   ├── engine/                #   the domain — no Electron import anywhere
 │   │   │   ├── engine.ts          #     Engine: the memory plus the operations over it
-│   │   │   ├── config.ts          #     the script timeouts
+│   │   │   ├── config.ts          #     the script timeouts, and how many polls and reports run at once
 │   │   │   ├── refresh.ts         #     the refresh tick (§7.5, §10)
 │   │   │   ├── memory.ts          #     the in-memory truth, written through to folders
 │   │   │   ├── scan.ts            #     the experiment folders of a workspace (convention §5.1)
@@ -50,6 +50,8 @@ cocoa-electron/
 │   │   │   ├── job_gates.ts       #     one start at a time checks or deploys a job (§7.5)
 │   │   │   ├── deploys.ts         #     deploy scripts not yet answered (§7.6)
 │   │   │   ├── in_flight.ts       #     launch scripts not yet answered (§7.1)
+│   │   │   ├── polls.ts           #     the polls a tick starts and does not wait for (§7.2)
+│   │   │   ├── underway.ts        #     work a tick does not wait for, one piece per run (§27.3)
 │   │   │   ├── report_paths.ts    #     report/<id>.txt and .html
 │   │   │   ├── manifest.ts        #     cocoa.toml, fully validated
 │   │   │   ├── params.ts          #     what a start must supply, checked the same on every way in

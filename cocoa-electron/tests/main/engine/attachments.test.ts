@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { attachment_count, attachment_dir } from '../../../src/main/engine/attachments'
 import type { Engine } from '../../../src/main/engine/engine'
 import { build_world } from '../../../src/main/engine/world'
-import { engine, settle } from '../../support/engine'
+import { engine, poll_job, settle } from '../../support/engine'
 import { exists, is_file, read_text, write, write_script } from '../../support/files'
 import { campaign_folder, job_folder } from '../../support/fixtures'
 import { cleanup_temp_dirs, temp_dir } from '../../support/temp_dir'
@@ -41,7 +41,7 @@ async function completed_run(cocoa: Engine, job: string): Promise<number> {
   const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
   await settle(cocoa)
   write(job, 'poll-state', 'COMPLETED')
-  await cocoa.poll_job(job)
+  await poll_job(cocoa, job)
   return run_id
 }
 
@@ -117,7 +117,7 @@ describe('report attachments', () => {
     await settle(cocoa)
     const member_id = start.members[0].run_id
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
     write(job, 'attach-state', 'loss.png')
     await cocoa.report_run(job, member_id, 'auto')
 

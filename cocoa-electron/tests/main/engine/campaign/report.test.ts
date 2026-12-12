@@ -3,7 +3,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Engine } from '../../../../src/main/engine/engine'
 import { build_world } from '../../../../src/main/engine/world'
-import { engine, settle } from '../../../support/engine'
+import { engine, poll_job, refresh_to_rest, settle } from '../../../support/engine'
 import { failure, throws } from '../../../support/failure'
 import { exists, is_file, read_text, write, write_script } from '../../../support/files'
 import { campaign_folder, job_folder } from '../../../support/fixtures'
@@ -21,7 +21,7 @@ describe('campaigns', () => {
     await settle(cocoa)
 
     write(good, 'poll-state', 'FAILED no convergence')
-    await cocoa.poll_job(good)
+    await poll_job(cocoa, good)
     const status = cocoa.campaign_status(campaign, start.run_id)
     expect(status.status).toBe('FAILED')
     expect(status.failed).toBe(1)
@@ -43,7 +43,7 @@ describe('campaigns', () => {
     expect(cocoa.campaign_status(campaign, start.run_id).status).toBe('STARTING')
 
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
     await cocoa.report_run(job, start.members[0].run_id, 'auto')
     expect(cocoa.campaign_status(campaign, start.run_id).status).toBe('ANALYZING')
 
@@ -67,8 +67,8 @@ describe('campaigns', () => {
     )
 
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.refresh()
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
+    await refresh_to_rest(cocoa)
     expect(cocoa.campaign_status(campaign, start.run_id).status).toBe('SUCCEEDED')
     const ended = cocoa.campaign(campaign).runs.record(start.run_id).report?.at
 
@@ -82,7 +82,7 @@ describe('campaigns', () => {
       `the report of campaign run ${start.run_id} is already running`
     )
 
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
     expect(cocoa.campaign_status(campaign, start.run_id).status).toBe('SUCCEEDED')
     expect(cocoa.campaign(campaign).runs.record(start.run_id).report).toEqual({
       attempted: true,
@@ -112,8 +112,8 @@ describe('regenerating a campaign’s members first', () => {
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     jobs.forEach((job) => write(job, 'poll-state', 'COMPLETED'))
-    await cocoa.refresh()
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
+    await refresh_to_rest(cocoa)
     expect(cocoa.campaign_status(campaign, start.run_id).status).toBe('SUCCEEDED')
     return { dir, jobs, campaign, cocoa, run_id: start.run_id, log: path.join(dir, 'log') }
   }
@@ -164,7 +164,7 @@ describe('regenerating a campaign’s members first', () => {
       'is being generated'
     )
 
-    const tick = await s.cocoa.refresh()
+    const tick = await refresh_to_rest(s.cocoa)
     expect(tick.report_errors).toEqual([])
     expect(log_lines(s)).toEqual(['job-a 0', 'job-b 0', `campaign ${s.run_id}`])
     for (const job of s.jobs) {
@@ -207,7 +207,7 @@ describe('regenerating a campaign’s members first', () => {
     const before = s.cocoa.campaign(s.campaign).runs.record(s.run_id).report
 
     s.cocoa.request_members_report(s.campaign, s.run_id)
-    const tick = await s.cocoa.refresh()
+    const tick = await refresh_to_rest(s.cocoa)
     const messages = tick.report_errors.map((error) => error.message)
     expect(messages).toContain(
       `the report of campaign run ${s.run_id} was not regenerated: member \`job-b\` run 0 ended ERROR`
@@ -236,8 +236,8 @@ describe('regenerating a campaign’s members first', () => {
 
     write(job, 'report-state', 'fail')
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.refresh()
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
+    await refresh_to_rest(cocoa)
     expect(cocoa.campaign_status(campaign, start.run_id).status).toBe('ERROR')
     expect(cocoa.campaign(campaign).runs.record(start.run_id).report).toBeUndefined()
     expect(throws(() => cocoa.request_report(campaign, start.run_id))).toContain(
@@ -249,7 +249,7 @@ describe('regenerating a campaign’s members first', () => {
 
     fs.rmSync(path.join(job, 'report-state'))
     cocoa.request_members_report(campaign, start.run_id)
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
     expect(cocoa.campaign_status(campaign, start.run_id).status).toBe('SUCCEEDED')
     expect(is_file(campaign, 'report', `${start.run_id}.txt`)).toBe(true)
   })
@@ -262,8 +262,8 @@ describe('regenerating a campaign’s members first', () => {
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'FAILED no convergence')
-    await cocoa.refresh()
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
+    await refresh_to_rest(cocoa)
 
     expect(throws(() => cocoa.request_members_report(campaign, start.run_id))).toBe(
       "cannot regenerate the members' reports: member `job-a` run 0 ended FAILED"

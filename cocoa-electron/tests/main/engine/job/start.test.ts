@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { engine, settle } from '../../../support/engine'
+import { engine, poll_job, settle } from '../../../support/engine'
 import { failure } from '../../../support/failure'
 import { exists, is_file, read_text, write, write_script } from '../../../support/files'
 import { job_folder } from '../../../support/fixtures'
@@ -25,12 +25,12 @@ describe('job lifecycle', () => {
     expect(read_text(job, 'runs', String(run_id), 'job.sbatch')).toContain('--nodes=256')
 
     write(job, 'poll-state', 'RUNNING')
-    const report = await cocoa.poll_job(job)
+    const report = await poll_job(cocoa, job)
     expect(report.changed).toEqual([[run_id, 'RUNNING']])
     expect(cocoa.job(job).runs.record(run_id).status).toBe('RUNNING')
 
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
     expect(cocoa.job(job).runs.record(run_id).status).toBe('COMPLETED')
 
     await cocoa.report_run(job, run_id, 'auto')

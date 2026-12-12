@@ -56,8 +56,8 @@ folder whose manifest breaks stays on its side with the error. A manifest that
 changes kind moves the folder across.
 
 `close()` ends an engine when its window closes. It abandons the deploys and
-launches in flight (convention §10), and kills the report scripts that run. A
-killed report stays due for the next open. After that, the engine refuses every
+launches in flight (convention §10), and kills the poll, report and mail
+scripts that run. A killed report stays due for the next open. After that, the engine refuses every
 write, because another engine may have the folder.
 
 ## 26.2 Guarded Writes, No Queue
@@ -66,18 +66,20 @@ There is no queue on the engine. Synchronous work is atomic on the event loop
 for free; the only interleaving points are the `await`s around scripts, and
 every write that follows one guards itself against the world having moved:
 
-- `poll_job` records each run's `history.length` before its script and drops
+- `poll_run` records its run's `history.length` before its script and drops
   an answer formed before any later change — the stale poll that used to
   write the pre-cancel status back over `CANCELLING` now lands on nothing.
-  The next tick re-asks with fresh eyes.
+  The run's next poll re-asks with fresh eyes.
 - `cancel_run` re-checks cancellability after its script: a run that ended on
   its own meanwhile keeps its own ending.
 - `start_job` reserves the run id and its record in the same synchronous
   stretch that picked the id, before the spawn's `await`, so two concurrent
   starts cannot share an id.
 - Refreshes are single-flight (`refresh.ts`): the clock's tick is dropped
-  while one runs, a person's waits and then answers — so poll, harvest and
-  report never overlap themselves.
+  while one runs, a person's waits and then answers — so two harvests never
+  overlap. The polls and reports that a tick starts outlive it (§27.3). A run
+  has at most one poll and one report in flight (`underway.ts`), so neither
+  script overlaps itself.
 
 The price of no queue is this discipline: a new write placed after an `await`
 must bring its own guard. The prize is that a cancel or a start runs the
@@ -118,9 +120,10 @@ Rules that make this safe:
 ## 26.4 Notices
 
 A refresh that fails sends a `notice` event. The engine refreshes every three
-seconds, so a cluster answering badly answers badly on every tick: the question
-worth putting on screen is never "did this pass fail" but "is this a new
-failure". `src/main/bridge/notices.ts` announces a failure once and then holds still
+seconds. A poll that failed stays in the report of every tick until a later
+poll of that run succeeds (§27.3). So a cluster answering badly answers badly
+on every tick. The question worth putting on screen is never "did this pass
+fail" but "is this a new failure". `src/main/bridge/notices.ts` announces a failure once and then holds still
 while it repeats.
 
 A refresh the user asked for always answers, including `Refreshed.` when there

@@ -22,7 +22,7 @@ A non-zero exit, a timeout or exit 0 without a return line also makes
 the run `UNREACHABLE` and raises an operation error. An extra return
 line is ignored after the first. A malformed first line or an unknown
 status leaves the previous status unchanged. Polling continues, so a
-corrected script can recover on the next tick.
+corrected script can recover on the next poll (§7.2).
 
 A run waiting for a submission id cannot be polled. If the workspace
 closes during deployment or launch, cocoa records `ERROR` for interrupted

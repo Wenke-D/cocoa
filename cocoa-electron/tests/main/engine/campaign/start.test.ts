@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { engine, settle } from '../../../support/engine'
+import { engine, poll_job, settle } from '../../../support/engine'
 import { failure } from '../../../support/failure'
 import { read_text, write, write_script } from '../../../support/files'
 import { campaign_folder, deploys, job_folder, plan_lines } from '../../../support/fixtures'
@@ -38,7 +38,7 @@ describe('campaigns', () => {
 
     // The campaign never became what the plan asked for: ERROR, eventually.
     write(good, 'poll-state', 'COMPLETED')
-    await cocoa.poll_job(good)
+    await poll_job(cocoa, good)
     await cocoa.report_run(good, start.members[0].run_id, 'auto')
     const status = cocoa.campaign_status(campaign, start.run_id)
     expect(status.status).toBe('ERROR')

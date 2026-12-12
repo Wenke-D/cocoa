@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { engine, settle } from '../../support/engine'
+import { engine, refresh_to_rest, settle } from '../../support/engine'
 import { write } from '../../support/files'
 import { job_folder } from '../../support/fixtures'
 import { cleanup_temp_dirs, temp_dir } from '../../support/temp_dir'
@@ -41,7 +41,7 @@ describe('a deploy cocoa did not see through', () => {
     // A second engine over the same store is the next session after a
     // crash: it holds no deploy, so nothing will ever launch the run.
     const next = engine(dir)
-    await next.refresh()
+    await refresh_to_rest(next)
     const record = next.job(job).runs.record(run_id)
     expect(record.status).toBe('ERROR')
     expect(record.error).toBe(

@@ -75,6 +75,13 @@ cocoa assigns `SUCCEEDED` after successful report generation (§9).
 When the scheduler cannot be reached, the script returns `UNREACHABLE`.
 A missing return line or non-zero exit also causes a query failure (§10).
 
+Polls of different runs execute at the same time, at most four together.
+cocoa starts polls every three seconds, as long as one of the four places
+is free. The run that waited longest for a poll goes first. With four
+active runs or fewer, cocoa thus polls each run every three seconds. With
+more runs, each run waits longer between two polls. After a poll returns
+`COMPLETED`, `FAILED` or `CANCELLED`, cocoa does not poll the run again.
+
 ## 7.3 `report`
 
 ```

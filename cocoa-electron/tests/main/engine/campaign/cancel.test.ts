@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { engine, settle } from '../../../support/engine'
+import { engine, poll_job, settle } from '../../../support/engine'
 import { failure } from '../../../support/failure'
 import { exists, write, write_script } from '../../../support/files'
 import { campaign_folder, job_folder } from '../../../support/fixtures'
@@ -18,7 +18,7 @@ describe('cancelling a campaign run', () => {
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
     await cocoa.report_run(job, start.members[0].run_id, 'auto')
     write_script(job, 'cancel.sh', 'touch cancel-ran\n')
 

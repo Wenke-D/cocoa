@@ -5,7 +5,7 @@ import { DEFAULT_CONFIG } from '../../../../src/main/engine/config'
 import type { Engine } from '../../../../src/main/engine/engine'
 import { build_world } from '../../../../src/main/engine/world'
 import type { RunRecord } from '../../../../src/main/engine/record'
-import { engine, settle } from '../../../support/engine'
+import { engine, poll_job, refresh_to_rest, settle } from '../../../support/engine'
 import { failure, throws } from '../../../support/failure'
 import { exists, hand_edit, is_file, read_text, write, write_script } from '../../../support/files'
 import { campaign_folder, job_folder } from '../../../support/fixtures'
@@ -22,7 +22,7 @@ describe('reports', () => {
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
 
     write(job, 'report-state', 'fail')
     expect(await failure(cocoa.report_run(job, run_id, 'auto'))).toContain('exploded')
@@ -45,7 +45,7 @@ describe('reports', () => {
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
     return [job, cocoa, run_id]
   }
 
@@ -88,13 +88,13 @@ describe('failed runs', () => {
     await settle(cocoa)
 
     write(job, 'poll-state', 'FAILED mesh stage diverged')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
     // The report is owed with the verdict, in the same write.
     expect(cocoa.job(job).runs.record(run_id).report).toEqual({ attempted: false })
     const on_disk = JSON.parse(read_text(record_path(job, run_id))) as RunRecord
     expect(on_disk.report).toEqual({ attempted: false })
 
-    const tick = await cocoa.refresh()
+    const tick = await refresh_to_rest(cocoa)
     expect(tick.reports_run).toBe(1)
     expect(tick.report_errors).toEqual([])
 
@@ -113,9 +113,9 @@ describe('failed runs', () => {
 
     // Terminal: no more polls, and no second report.
     write(job, 'poll-state', 'COMPLETED')
-    const again = await cocoa.refresh()
+    const again = await refresh_to_rest(cocoa)
     expect(again.reports_run).toBe(0)
-    expect((await cocoa.poll_job(job)).polled).toBe(0)
+    expect((await poll_job(cocoa, job)).changed).toEqual([])
     expect(cocoa.job(job).runs.record(run_id).status).toBe('FAILED')
   })
 
@@ -128,7 +128,7 @@ describe('failed runs', () => {
     await settle(cocoa)
 
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
     const record = cocoa.job(job).runs.record(run_id)
     expect(record.status).toBe('SUCCEEDED')
     expect(record.report).toBeUndefined()
@@ -144,7 +144,7 @@ describe('failed runs', () => {
 
     write(job, 'report-state', 'fail')
     write(job, 'poll-state', 'FAILED node fell over')
-    const tick = await cocoa.refresh()
+    const tick = await refresh_to_rest(cocoa)
     expect(tick.report_errors.map((error) => error.message).join()).toContain('exploded')
 
     const record = cocoa.job(job).runs.record(run_id)
@@ -154,7 +154,7 @@ describe('failed runs', () => {
     expect(record.report?.error).toContain('exploded')
 
     // Attempted is attempted: the next tick does not try again.
-    expect((await cocoa.refresh()).reports_run).toBe(0)
+    expect((await refresh_to_rest(cocoa)).reports_run).toBe(0)
   })
 
   it('takes a timed-out report the same way', async () => {
@@ -166,7 +166,7 @@ describe('failed runs', () => {
     await settle(cocoa)
 
     write(job, 'poll-state', 'FAILED')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
     expect(await failure(cocoa.report_run(job, run_id, 'auto'))).toContain('timed out')
     const record = cocoa.job(job).runs.record(run_id)
     expect(record.status).toBe('FAILED')
@@ -182,7 +182,7 @@ describe('failed runs', () => {
 
     write(job, 'report-state', 'fail')
     write(job, 'poll-state', 'FAILED')
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
     expect(cocoa.job(job).runs.record(run_id).report?.error).toContain('exploded')
 
     fs.rmSync(path.join(job, 'report-state'))
@@ -221,7 +221,7 @@ describe('failed runs', () => {
     hand_edit(record_path(job, run_id), JSON.stringify(old, null, 2))
 
     const reopened = engine(dir)
-    expect((await reopened.refresh()).reports_run).toBe(0)
+    expect((await refresh_to_rest(reopened)).reports_run).toBe(0)
     expect(exists(job, 'report', `${run_id}.txt`)).toBe(false)
     expect(await failure(reopened.report_run(job, run_id, 'auto'))).toContain('cannot be reported')
 
@@ -239,10 +239,10 @@ describe('failed runs', () => {
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'FAILED')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
 
     const reopened = engine(dir)
-    expect((await reopened.refresh()).reports_run).toBe(1)
+    expect((await refresh_to_rest(reopened)).reports_run).toBe(1)
     expect(reopened.job(job).runs.record(run_id).report?.attempted).toBe(true)
     expect(is_file(job, 'report', `${run_id}.txt`)).toBe(true)
   })
@@ -254,10 +254,10 @@ describe('failed runs', () => {
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'FAILED')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
 
     expect(throws(() => cocoa.delete_run(job, run_id))).toContain('report is still running')
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
     cocoa.delete_run(job, run_id)
     expect(exists(job, 'runs', String(run_id))).toBe(false)
     expect(exists(job, 'report', `${run_id}.txt`)).toBe(false)
@@ -271,7 +271,7 @@ describe('failed runs', () => {
     await settle(cocoa)
 
     write(job, 'poll-state', 'CANCELLED')
-    const tick = await cocoa.refresh()
+    const tick = await refresh_to_rest(cocoa)
     expect(tick.reports_run).toBe(0)
     const record = cocoa.job(job).runs.record(run_id)
     expect(record.status).toBe('CANCELLED')
@@ -292,8 +292,8 @@ describe('failed runs', () => {
     const member = start.members[0].run_id
 
     write(job, 'poll-state', 'FAILED no convergence')
-    await cocoa.refresh()
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
+    await refresh_to_rest(cocoa)
 
     const member_record = cocoa.job(job).runs.record(member)
     expect(member_record.status).toBe('FAILED')
@@ -320,7 +320,7 @@ describe('re-running a report by hand', () => {
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', status)
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
     return [job, cocoa, run_id]
   }
 
@@ -335,7 +335,7 @@ describe('re-running a report by hand', () => {
     expect(run).toMatchObject({ report: 'Generating', report_rerunnable: false })
     expect(throws(() => cocoa.request_report(job, run_id))).toContain('already running')
 
-    expect((await cocoa.refresh()).reports_run).toBe(1)
+    expect((await refresh_to_rest(cocoa)).reports_run).toBe(1)
     record = cocoa.job(job).runs.record(run_id)
     expect(record.status).toBe('SUCCEEDED')
     expect(read_text(job, 'report', `${run_id}.txt`)).toBe('second\n')
@@ -352,7 +352,7 @@ describe('re-running a report by hand', () => {
     write_script(job, 'report.sh', 'echo "new script broke" >&2\nexit 1\n')
 
     cocoa.request_report(job, run_id)
-    const tick = await cocoa.refresh()
+    const tick = await refresh_to_rest(cocoa)
     expect(tick.report_errors.map((error) => error.message).join()).toContain('new script broke')
     let record = cocoa.job(job).runs.record(run_id)
     expect(record.status).toBe('ERROR')
@@ -361,7 +361,7 @@ describe('re-running a report by hand', () => {
     telling_report(job)
     cocoa.request_report(job, run_id)
     expect(cocoa.job(job).runs.record(run_id).error).toBeUndefined()
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
     record = cocoa.job(job).runs.record(run_id)
     expect(record.status).toBe('SUCCEEDED')
     expect(read_text(job, 'report', `${run_id}.txt`)).toMatch(/^COMPLETED --run /)
@@ -382,7 +382,7 @@ describe('re-running a report by hand', () => {
     })
     expect(build_world(cocoa, null).job_runs[job][String(run_id)].report).toBe('Generating')
 
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
     const record = cocoa.job(job).runs.record(run_id)
     expect(record.status).toBe('FAILED')
     expect(record.report?.attempted).toBe(true)
@@ -395,13 +395,13 @@ describe('re-running a report by hand', () => {
     expect(build_world(cocoa, null).job_runs[job][String(run_id)].report_rerunnable).toBe(false)
 
     write(job, 'poll-state', 'CANCELLED')
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
     expect(throws(() => cocoa.request_report(job, run_id))).toContain('cannot be reported')
 
     // An ERROR that never completed has nothing to report on.
     const orphan = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     cocoa.close()
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
     expect(cocoa.job(job).runs.record(orphan).status).toBe('ERROR')
     expect(throws(() => cocoa.request_report(job, orphan))).toContain('cannot be reported')
   })

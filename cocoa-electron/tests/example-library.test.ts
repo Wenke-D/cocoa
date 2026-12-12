@@ -10,7 +10,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { now_stamp } from '../src/main/engine/record'
-import { engine, settle } from './support/engine'
+import { engine, poll_job, settle } from './support/engine'
 import { hand_edit } from './support/files'
 import { EXAMPLES_ROOT } from './support/fixtures'
 import { record_path } from './support/run_paths'
@@ -66,7 +66,7 @@ describe('bundled example library', () => {
     expect(cocoa.job(solver).runs.record(run_id).deploy).toMatchObject({ check: 'STALE' })
     expect(fs.existsSync(path.join(solver, 'deployed', 'solver.cfg'))).toBe(true)
 
-    const poll = await cocoa.poll_job(solver)
+    const poll = await poll_job(cocoa, solver)
     expect(poll.warnings).toEqual([])
     expect(poll.changed).toHaveLength(1)
     expect(['PENDING', 'RUNNING']).toContain(cocoa.job(solver).runs.record(run_id).status)
@@ -124,7 +124,7 @@ describe('bundled example library', () => {
     hand_edit(record_path(failing, run_id), JSON.stringify(record, null, 2))
     cocoa.reconcile()
 
-    const report = await cocoa.poll_job(failing)
+    const report = await poll_job(cocoa, failing)
     expect(report.changed).toEqual([[run_id, 'FAILED']])
     const polled = cocoa.job(failing).runs.record(run_id)
     expect(polled.status).toBe('FAILED')

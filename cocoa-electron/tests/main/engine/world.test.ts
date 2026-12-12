@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { build_world } from '../../../src/main/engine/world'
-import { engine, settle } from '../../support/engine'
+import { engine, poll_job, refresh_to_rest, settle } from '../../support/engine'
 import { write, write_script } from '../../support/files'
 import { campaign_folder, job_folder } from '../../support/fixtures'
 import { cleanup_temp_dirs, temp_dir } from '../../support/temp_dir'
@@ -81,7 +81,7 @@ describe('build_world', () => {
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
     await cocoa.report_run(job, run_id, 'auto')
 
     const run = build_world(cocoa, null).job_runs[job][String(run_id)]
@@ -112,7 +112,7 @@ describe('build_world', () => {
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'FAILED diverged')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
 
     let run = build_world(cocoa, null).job_runs[job][String(run_id)]
     expect(run).toMatchObject({ status: 'Failed', report: 'Generating', report_error: null })
@@ -146,10 +146,10 @@ describe('build_world', () => {
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
 
     write_script(job, 'poll.sh', "echo 'squeue: connection timed out' >&2\nexit 3\n")
-    await cocoa.poll_job(job).catch(() => undefined)
+    await poll_job(cocoa, job).catch(() => undefined)
 
     const run = build_world(cocoa, null).job_runs[job][String(run_id)]
     expect(run.status).toBe('Running')
@@ -232,11 +232,11 @@ describe('build_world', () => {
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'PENDING')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
     expect(build_world(cocoa, null).job_runs[job][String(run_id)].running_at).toBeNull()
 
     write(job, 'poll-state', 'RUNNING')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
     const record = cocoa.job(job).runs.record(run_id)
     const taken = record.history.find((change) => change.status === 'RUNNING')?.at
     expect(taken).toBeDefined()
@@ -252,13 +252,13 @@ describe('build_world', () => {
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'PENDING')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
     expect(
       build_world(cocoa, null).campaign_runs[campaign][String(start.run_id)].running_at
     ).toBeNull()
 
     write(job, 'poll-state', 'RUNNING')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
     const world = build_world(cocoa, null)
     const begins = start.members.map(
       (member) => world.job_runs[job][String(member.run_id)].running_at
@@ -284,7 +284,7 @@ describe('build_world', () => {
     ).toBeNull()
 
     write(job, 'poll-state', 'FAILED no convergence')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
 
     const world = build_world(cocoa, null)
     const ends = start.members.map((member) => world.job_runs[job][String(member.run_id)].ended_at)
@@ -310,8 +310,8 @@ describe('build_world', () => {
 
     write(job, 'poll-state', 'COMPLETED')
     // One tick reports the member, the next reports the campaign over it.
-    await cocoa.refresh()
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
+    await refresh_to_rest(cocoa)
 
     const record = cocoa.campaign(campaign).runs.record(start.run_id)
     expect(record.report?.at).toBeDefined()

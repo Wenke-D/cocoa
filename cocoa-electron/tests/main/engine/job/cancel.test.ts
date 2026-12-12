@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { engine, settle } from '../../../support/engine'
+import { engine, poll_job, settle } from '../../../support/engine'
 import { failure } from '../../../support/failure'
 import { write, write_script } from '../../../support/files'
 import { job_folder } from '../../../support/fixtures'
@@ -17,7 +17,7 @@ describe('cancel', () => {
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
 
     write_script(job, 'cancel.sh', "echo 'already gone' >&2\nexit 9\n")
     expect(await failure(cocoa.cancel_run(job, run_id))).toContain('already gone')

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { engine, settle } from '../../support/engine'
+import { engine, poll_job, refresh_to_rest, settle } from '../../support/engine'
 import { failure } from '../../support/failure'
 import { exists, is_file, write, write_script } from '../../support/files'
 import { campaign_folder, job_folder, plan_lines } from '../../support/fixtures'
@@ -13,7 +13,7 @@ describe('deletion', () => {
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
     await cocoa.report_run(job, run_id, 'auto')
     return run_id
   }
@@ -51,14 +51,14 @@ describe('deletion', () => {
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
 
     expect(await failure(Promise.resolve().then(() => cocoa.delete_run(job, run_id)))).toContain(
       'cancel it first'
     )
 
     write_script(job, 'poll.sh', "echo 'oops' >&2\nexit 3\n")
-    await cocoa.poll_job(job).catch(() => undefined)
+    await poll_job(cocoa, job).catch(() => undefined)
     expect(cocoa.job(job).runs.record(run_id).status).toBe('UNREACHABLE')
     expect(await failure(Promise.resolve().then(() => cocoa.delete_run(job, run_id)))).toContain(
       'not finished'
@@ -92,13 +92,13 @@ describe('deletion', () => {
     ).toContain('cancel it first')
 
     write(job, 'poll-state', 'FAILED broke')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
 
     // Settled, but a failed member's report is still owed (§7.3.1).
     expect(
       await failure(Promise.resolve().then(() => cocoa.delete_campaign_run(campaign, start.run_id)))
     ).toContain('report is still running')
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
 
     cocoa.delete_campaign_run(campaign, start.run_id)
     expect(exists(campaign, 'runs', String(start.run_id))).toBe(false)

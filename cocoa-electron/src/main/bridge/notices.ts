@@ -1,11 +1,12 @@
 // What the user is told about a refresh, and how often.
 //
-// The engine refreshes every three seconds, so a cluster that answers badly
-// answers badly on every one of them: the question worth putting on screen is
-// never "did this pass fail" but "is this a new failure". That judgement is
-// the whole of this module — the backend makes it, as it makes every other
-// judgement about change (see `sync.ts`), and the renderer only hears
-// conclusions.
+// The engine refreshes every three seconds, and a poll that failed stands in
+// every refresh's report until the run is polled again, so a cluster that
+// answers badly answers badly on every one of them: the question worth putting
+// on screen is never "did this pass fail" but "is this a new failure". That
+// judgement is the whole of this module — the backend makes it, as it makes
+// every other judgement about change (see `sync.ts`), and the renderer only
+// hears conclusions.
 //
 // The alternative — an automatic tick that swallows its errors, and only an
 // explicit Refresh reports — is quieter than it should be: a poll script that

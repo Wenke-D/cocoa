@@ -55,14 +55,44 @@ its children, not stored independently of them.
 
 ## 27.3 The Refresh Tick
 
-One interval drives everything: `REFRESH_INTERVAL_MS = 3000` in
-`src/main/index.ts`. On each tick the engine harvests pending launches, polls
-active runs, takes reports that are due, re-reads manifests, rebuilds
-the world, and publishes the difference.
+One clock drives everything: `REFRESH_INTERVAL_MS = 3000` in
+`src/main/bridge/refresh.ts`. On each tick the engine collects the finished
+deploys and launches and reads the manifests again. It then starts the polls
+and the reports that are due. Last, the main process builds the world again
+and publishes the difference.
+
+A tick waits for no script. A launch and a deploy are spawned by a start and
+collected by a later tick (§27.1). A tick starts a poll, a report or a mail
+script and does not wait for it either. Each of these scripts can take as long
+as its timeout (convention §6), and a tick that waited would publish nothing
+during that time. When the script ends, its result goes to the record of the
+run, and the next tick publishes it. The tick that starts the report of a
+`COMPLETED` run sets the run to `ANALYZING` and publishes that status itself.
+
+- **Polls.** At most `poll_limit` (4) polls execute at the same time. This
+  limit bounds the connections that cocoa holds to a cluster, for any number
+  of runs. Each tick starts polls into the free places. The run whose last
+  poll ended longest ago goes first, and a run that was never polled goes
+  before all others. A run has at most one poll in flight. With four active
+  runs or fewer, each run is thus polled on every tick. With more runs, the
+  places go round and each run waits more ticks between two polls. After a
+  poll reports `COMPLETED`, the engine does not poll the run again, because a
+  later answer would replace `ANALYZING`. A failed poll stays among the
+  failures that each tick tells of, until a later poll of that run succeeds
+  (§26.4).
+- **Reports.** A report starts on the first tick after it becomes due. At most
+  `report_limit` (4) reports execute at the same time. The mail that follows a
+  report keeps the place of that report. A run that waits for a free place
+  stays `COMPLETED`.
+
+These two limits are constants in `src/main/engine/config.ts`.
 
 A tick that finds a pass under way is dropped. The status bar's refresh queues
 behind it instead, one at a time: a second one while it is pending is ignored,
 and the button is held down until the answer so that never happens by hand.
+That refresh starts polls as a tick does, and then waits for the answers of
+the polls in flight. The clock's ticks are dropped during that wait, which is
+at most the timeout of a poll.
 
 There is no filesystem watcher (§4.3) and no per-run timer. Duration fields tick
 in the renderer off a clock of its own; they are display, and they must not

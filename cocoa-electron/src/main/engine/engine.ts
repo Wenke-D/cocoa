@@ -29,22 +29,24 @@ import * as del from './delete'
 import type { Campaign } from './campaign/campaign'
 import type { Job } from './job/job'
 import { cancel_run } from './job/cancel'
-import { poll_job } from './job/poll'
-import type { PollReport } from './job/poll'
+import { poll_run } from './job/poll'
+import type { PollAnswer } from './job/poll'
 import { report_in_flight, report_run, request_report } from './job/report'
 import type { ReportMode } from './job/report'
 import { start_job } from './job/start'
 import { Memory } from './memory'
+import { Polls } from './polls'
 import type { RunOrigin, Trigger } from './record'
-import { refresh } from './refresh'
+import { no_findings, refresh } from './refresh'
 import { set_report_lock } from './report_lock'
 import type { RefreshReport } from './refresh'
+import { Underway } from './underway'
 
 /**
  * The engine: the truth (`Memory`) with the convention's operations over it.
  * Operations are called directly — there is no queue. Synchronous work is
  * atomic on the event loop, and every write that follows an `await` guards
- * itself against the world having moved (`poll_job`'s history check,
+ * itself against the world having moved (`poll_run`'s history check,
  * `cancel_run`'s recheck, `start_job`'s reservation).
  *
  * Every operation takes a folder, the id a job or campaign is addressed by
@@ -63,7 +65,13 @@ export class Engine extends Memory {
   readonly awaiting_members = new AwaitingMembers()
   /** Members being run again while their new run starts (§8.5), as `replace.ts` keys them. */
   readonly replacing = new Set<string>()
-  /** Aborted by `close`: kills the report scripts still running. */
+  /** The polls the tick has started and does not wait for (§7.2). */
+  readonly polls: Polls
+  /** The reports the tick has started and does not wait for, each with the mail that follows it. */
+  readonly reporting = new Underway()
+  /** What has landed since the last tick answered; the next one takes it. */
+  findings: RefreshReport = no_findings()
+  /** Aborted by `close`: kills the poll, report and mail scripts still running. */
   readonly closing = new AbortController()
   /** Sends the mails the `[mail]` scripts write (§7.8). */
   readonly mailer: Mailer
@@ -76,6 +84,7 @@ export class Engine extends Memory {
     this.mailer = mailer
     this.in_flight = new InFlight(this)
     this.deploys = new Deploys(this)
+    this.polls = new Polls(this)
   }
 
   // ------------------------------------------------------------------
@@ -92,8 +101,8 @@ export class Engine extends Memory {
     return start_job(this, this.job(folder), render, launch, origin)
   }
 
-  async poll_job(folder: string): Promise<PollReport> {
-    return poll_job(this, this.job(folder))
+  async poll_run(folder: string, run_id: number): Promise<PollAnswer> {
+    return poll_run(this, this.job(folder), run_id)
   }
 
   async report_run(folder: string, run_id: number, mode: ReportMode): Promise<void> {
@@ -261,8 +270,8 @@ export class Engine extends Memory {
 
   /**
    * The close (§5.3, §10): deploys first, since a deploy that lands would
-   * launch. Reports still running are killed; they stay due on disk, and the
-   * next open runs them.
+   * launch. Polls and reports still running are killed; the reports stay due
+   * on disk, and the next open runs them.
    */
   override close(): void {
     this.deploys.abandon()
@@ -272,15 +281,20 @@ export class Engine extends Memory {
   }
 
   protected override in_use(folder: string): boolean {
-    return this.deploys.holds_any(folder) || this.in_flight.holds_any(folder)
+    return (
+      this.deploys.holds_any(folder) ||
+      this.in_flight.holds_any(folder) ||
+      this.polls.holds_any(folder) ||
+      this.reporting.holds_any(folder)
+    )
   }
 
   // ------------------------------------------------------------------
   // Refresh
   // ------------------------------------------------------------------
 
-  /** One refresh tick (§7.5, §10). */
-  async refresh(): Promise<RefreshReport> {
-    return refresh(this)
+  /** One refresh tick (§7.5, §10); `wait_for_polls` is a person's, which answers once the polls in flight have. */
+  async refresh(wait_for_polls = false): Promise<RefreshReport> {
+    return refresh(this, wait_for_polls)
   }
 }

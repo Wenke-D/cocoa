@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Engine } from '../../../src/main/engine/engine'
 import type { EngineError } from '../../../src/main/engine/errors'
 import { build_world } from '../../../src/main/engine/world'
-import { engine, settle } from '../../support/engine'
+import { engine, poll_job, settle } from '../../support/engine'
 import { exists, read_text, write, write_script } from '../../support/files'
 import { campaign_folder, job_folder } from '../../support/fixtures'
 import { cleanup_temp_dirs, temp_dir } from '../../support/temp_dir'
@@ -34,7 +34,7 @@ async function completed_run(cocoa: Engine, job: string): Promise<number> {
   const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
   await settle(cocoa)
   write(job, 'poll-state', 'COMPLETED')
-  await cocoa.poll_job(job)
+  await poll_job(cocoa, job)
   return run_id
 }
 
@@ -122,7 +122,7 @@ describe('visualize', () => {
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
     await cocoa.report_run(job, start.members[0].run_id, 'auto')
 
     expect(

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Engine } from '../../../src/main/engine/engine'
-import { engine, settle } from '../../support/engine'
+import { engine, refresh_to_rest, settle } from '../../support/engine'
 import { throws } from '../../support/failure'
 import { write } from '../../support/files'
 import { campaign_folder, job_folder } from '../../support/fixtures'
@@ -16,7 +16,7 @@ async function reported_run(): Promise<[Engine, string, number]> {
   const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
   await settle(cocoa)
   write(job, 'poll-state', 'COMPLETED')
-  await cocoa.refresh()
+  await refresh_to_rest(cocoa)
   expect(cocoa.job(job).runs.record(run_id).status).toBe('SUCCEEDED')
   return [cocoa, job, run_id]
 }
@@ -53,7 +53,7 @@ describe('a job run’s report lock', () => {
     )
 
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
     cocoa.request_report(job, run_id)
     expect(throws(() => cocoa.set_report_lock(job, run_id, true))).toBe(
       `the report of run ${run_id} is being generated; lock it once it lands`
@@ -79,8 +79,8 @@ describe('a campaign run’s report lock', () => {
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.refresh()
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
+    await refresh_to_rest(cocoa)
     expect(cocoa.campaign_status(campaign, start.run_id).status).toBe('SUCCEEDED')
     return [cocoa, job, campaign, start.run_id, start.members[0].run_id]
   }

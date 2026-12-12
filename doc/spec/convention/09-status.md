@@ -41,9 +41,10 @@ report re-run moves it to `SUCCEEDED` (§7.3, §11).
 `UNREACHABLE` when polling fails (§10). It sets `DEPLOYING`, `STARTING`,
 `ANALYZING`, `SUCCEEDED`, `CANCELLING` and `ERROR` for its own operations.
 
-cocoa stops polling a run that reaches a terminal status, and a later poll line
-for it is ignored. `UNREACHABLE` is deliberately **not** terminal: polling
-continues, and the next good poll replaces it with the real status.
+cocoa stops polling a run that reaches `COMPLETED` or a terminal status, and a
+later poll line for it is ignored. `UNREACHABLE` is deliberately **not**
+terminal: polling continues, and the next good poll replaces it with the real
+status.
 
 A run's full status history is kept in its record with a timestamp per change,
 so the last known status stays visible even while the current one is

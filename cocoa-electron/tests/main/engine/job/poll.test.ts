@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cancel } from '../../../../src/main/bridge/operations'
-import { engine, settle } from '../../../support/engine'
+import { engine, poll_job, refresh_to_rest, settle } from '../../../support/engine'
 import { failure } from '../../../support/failure'
 import { write_script, write } from '../../../support/files'
 import { job_folder } from '../../../support/fixtures'
@@ -17,7 +17,7 @@ describe('polling', () => {
     await settle(cocoa)
 
     write_script(job, 'poll.sh', "echo 'squeue broke' >&2\nexit 3\n")
-    expect(await failure(cocoa.poll_job(job))).toContain('squeue broke')
+    expect(await failure(poll_job(cocoa, job))).toContain('squeue broke')
 
     const record = cocoa.job(job).runs.record(run_id)
     expect(record.status).toBe('UNREACHABLE')
@@ -25,12 +25,12 @@ describe('polling', () => {
 
     // A bare UNREACHABLE line leaves the run where it is.
     write_script(job, 'poll.sh', "echo 'COCOA_RETURN: UNREACHABLE never mind'\n")
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
     expect(cocoa.job(job).runs.record(run_id).status).toBe('UNREACHABLE')
 
     // The next good poll overwrites UNREACHABLE.
     write_script(job, 'poll.sh', "echo 'COCOA_RETURN: RUNNING'\n")
-    const report = await cocoa.poll_job(job)
+    const report = await poll_job(cocoa, job)
     expect(report.changed).toEqual([[run_id, 'RUNNING']])
     expect(cocoa.job(job).runs.record(run_id).status).toBe('RUNNING')
   })
@@ -43,7 +43,7 @@ describe('polling', () => {
     await settle(cocoa)
 
     write_script(job, 'poll.sh', "echo 'COCOA_RETURN: HYPERDRIVE'\n")
-    const report = await cocoa.poll_job(job)
+    const report = await poll_job(cocoa, job)
     expect(report.changed).toEqual([])
     expect(report.warnings).toHaveLength(1)
     expect(report.warnings[0]).toContain('HYPERDRIVE')
@@ -63,12 +63,12 @@ describe('a cancel during a refresh', () => {
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
     // A poll that takes as long as a real one does.
     write_script(job, 'poll.sh', 'sleep 0.5\necho "COCOA_RETURN: RUNNING"\n')
 
     const [, result] = await Promise.all([
-      cocoa.refresh(),
+      refresh_to_rest(cocoa),
       cancel(cocoa, { kind: 'job_run', job_id: job, run_id: String(run_id) })
     ])
 

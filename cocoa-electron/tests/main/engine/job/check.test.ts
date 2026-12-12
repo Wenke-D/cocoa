@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { RunRecord } from '../../../../src/main/engine/record'
-import { engine, settle } from '../../../support/engine'
+import { engine, refresh_to_rest, settle } from '../../../support/engine'
 import { failure } from '../../../support/failure'
 import { exists, write, write_script } from '../../../support/files'
 import { job_folder } from '../../../support/fixtures'
@@ -49,7 +49,7 @@ describe('a start checks its job first', () => {
 
     // A tick while the deploy runs neither launches it nor takes it for a
     // previous session's leftover.
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
     expect(cocoa.job(job).runs.record(run_id).status).toBe('DEPLOYING')
 
     fs.rmSync(path.join(job, 'deploy-hold'))

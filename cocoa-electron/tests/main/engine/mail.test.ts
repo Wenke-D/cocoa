@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { Engine } from '../../../src/main/engine/engine'
 import type { Mail, Mailer } from '../../../src/main/engine/mailer'
 import { build_world } from '../../../src/main/engine/world'
-import { engine, settle } from '../../support/engine'
+import { engine, refresh_to_rest, settle } from '../../support/engine'
 import { read_text, write, write_script } from '../../support/files'
 import { campaign_folder, job_folder } from '../../support/fixtures'
 import { cleanup_temp_dirs, temp_dir } from '../../support/temp_dir'
@@ -86,7 +86,7 @@ describe('a run’s mail', () => {
     expect(mail_of(cocoa, job, run_id)).toMatchObject({ on: false, switchable: true })
     cocoa.set_mail(job, run_id, true)
     write(job, 'poll-state', 'COMPLETED')
-    const report = await cocoa.refresh()
+    const report = await refresh_to_rest(cocoa)
 
     expect(report.mail_errors).toEqual([])
     expect(outbox.sent).toEqual([{ folder: job, mail: { subject: 'it ran', text: 'all good\n' } }])
@@ -105,7 +105,7 @@ describe('a run’s mail', () => {
 
     // A regenerate is not a first report: nothing more is sent unasked.
     cocoa.request_report(job, run_id)
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
     expect(outbox.sent).toHaveLength(1)
   })
 
@@ -118,7 +118,7 @@ describe('a run’s mail', () => {
     const run_id = await started_run(cocoa, job)
     cocoa.set_mail(job, run_id, true)
     write(job, 'poll-state', 'FAILED node fell over')
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
 
     expect(outbox.sent).toHaveLength(1)
     expect(read_text(job, 'mailed')).toMatch(/^FAILED --run /)
@@ -135,7 +135,7 @@ describe('a run’s mail', () => {
     cocoa.set_mail(job, unreported, true)
     write(job, 'report-state', 'fail')
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
 
     expect(outbox.sent).toEqual([])
     expect(mail_of(cocoa, job, unreported)).toMatchObject({ on: true, sent_at: null, error: null })
@@ -147,7 +147,7 @@ describe('a run’s mail', () => {
     fs.rmSync(path.join(job, 'report-state'))
     cocoa.request_report(job, unreported)
     expect(mail_of(cocoa, job, unreported)).toMatchObject({ on: false, switchable: true })
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
     expect(outbox.sent).toEqual([])
     expect(mail_of(cocoa, job, off)).toMatchObject({ on: false, sent_at: null })
     expect(mail_of(cocoa, job, unreported)).toMatchObject({ on: false, sendable: true })
@@ -164,7 +164,7 @@ describe('a run’s mail', () => {
     await settle(cocoa)
     cocoa.set_mail(campaign, start.run_id, true)
     write(job, 'poll-state', 'CANCELLED')
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
 
     await cocoa.replace_member(
       campaign,
@@ -176,8 +176,8 @@ describe('a run’s mail', () => {
     )
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.refresh()
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
+    await refresh_to_rest(cocoa)
 
     const run = build_world(cocoa, null).campaign_runs[campaign][String(start.run_id)]
     expect(run.status).toBe('Succeeded')
@@ -193,7 +193,7 @@ describe('a run’s mail', () => {
     const cocoa = engine(dir, undefined, outbox)
     const run_id = await started_run(cocoa, job)
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
     expect(outbox.sent).toEqual([])
 
     expect(() => cocoa.set_mail(job, run_id, true)).toThrow(
@@ -215,7 +215,7 @@ describe('a run’s mail', () => {
     const run_id = await started_run(cocoa, job)
     cocoa.set_mail(job, run_id, true)
     write(job, 'poll-state', 'COMPLETED')
-    const report = await cocoa.refresh()
+    const report = await refresh_to_rest(cocoa)
 
     expect(report.mail_errors.map((error) => error.message)).toEqual([outbox.refusal])
     expect(report.report_errors).toEqual([])
@@ -223,7 +223,7 @@ describe('a run’s mail', () => {
     expect(mail_of(cocoa, job, run_id)).toMatchObject({ sent_at: null, error: outbox.refusal })
 
     // Not tried again unasked; a send by hand that works clears the error.
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
     outbox.refusal = null
     expect(outbox.sent).toEqual([])
     await cocoa.send_mail(job, run_id)
@@ -238,7 +238,7 @@ describe('a run’s mail', () => {
     const cocoa = engine(dir, undefined, outbox)
     const run_id = await started_run(cocoa, job)
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
 
     write(job, 'mail-text', 'no subject here\n')
     await expect(cocoa.send_mail(job, run_id)).rejects.toThrow(
@@ -266,7 +266,7 @@ describe('a run’s mail', () => {
     await settle(cocoa)
     cocoa.set_mail(campaign, start.run_id, true)
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
 
     expect(outbox.sent.map((sent) => sent.folder)).toEqual([campaign])
     expect(read_text(campaign, 'mailed').trim()).toBe(

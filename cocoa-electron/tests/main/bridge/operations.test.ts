@@ -17,7 +17,7 @@ import {
   visualize
 } from '../../../src/main/bridge/operations'
 import { attachment_dir } from '../../../src/main/engine/attachments'
-import { engine, settle } from '../../support/engine'
+import { engine, poll_job, refresh_to_rest, settle } from '../../support/engine'
 import { write, write_script } from '../../support/files'
 import { campaign_folder, job_folder } from '../../support/fixtures'
 import { cleanup_temp_dirs, temp_dir } from '../../support/temp_dir'
@@ -101,7 +101,7 @@ describe('delete', () => {
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
 
     // Active: refused with the reason, answered.
     const refused = delete_run(cocoa, { kind: 'job_run', job_id: job, run_id: String(run_id) })
@@ -111,7 +111,7 @@ describe('delete', () => {
     }
 
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
     await cocoa.report_run(job, run_id, 'auto')
     expect(delete_run(cocoa, { kind: 'job_run', job_id: job, run_id: String(run_id) })).toEqual({
       ok: true
@@ -130,7 +130,7 @@ describe('cancel', () => {
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
 
     expect(await cancel(cocoa, { kind: 'job_run', job_id: job, run_id: String(run_id) })).toEqual({
       ok: true
@@ -139,7 +139,7 @@ describe('cancel', () => {
     expect(cocoa.job(job).runs.record(run_id).status).toBe('CANCELLING')
 
     write(job, 'poll-state', 'CANCELLED')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
     expect(cocoa.job(job).runs.record(run_id).status).toBe('CANCELLED')
   })
 
@@ -150,7 +150,7 @@ describe('cancel', () => {
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
     write_script(job, 'cancel.sh', "echo 'already gone' >&2\nexit 9\n")
 
     const result = await cancel(cocoa, { kind: 'job_run', job_id: job, run_id: String(run_id) })
@@ -166,7 +166,7 @@ describe('cancel', () => {
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
     await cocoa.report_run(job, run_id, 'auto')
 
     const result = await cancel(cocoa, { kind: 'job_run', job_id: job, run_id: String(run_id) })
@@ -182,7 +182,7 @@ describe('cancel', () => {
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
 
     expect(
       await cancel(cocoa, {
@@ -206,7 +206,7 @@ describe('cancel', () => {
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
     write_script(job, 'cancel.sh', "echo 'scancel: invalid job id' >&2\nexit 1\n")
 
     const result = await cancel(cocoa, {
@@ -231,10 +231,10 @@ describe('cancel', () => {
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     write(done, 'poll-state', 'COMPLETED')
-    await cocoa.poll_job(done)
+    await poll_job(cocoa, done)
     await cocoa.report_run(done, start.members[0].run_id, 'auto')
     write(busy, 'poll-state', 'RUNNING')
-    await cocoa.poll_job(busy)
+    await poll_job(cocoa, busy)
 
     expect(
       await cancel(cocoa, {
@@ -267,7 +267,7 @@ describe('start_run in a campaign call’s place', () => {
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'FAILED')
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
     const replaces = { campaign_id: campaign, campaign_run_id: String(start.run_id), run_id: '0' }
 
     expect(await start_run(cocoa, 'nightly', { mesh: 'fine' }, 'human', replaces)).toEqual({
@@ -308,7 +308,7 @@ describe('rerun_report', () => {
     })
 
     write(job, 'poll-state', 'FAILED')
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
     expect(rerun_report(cocoa, target)).toEqual({ ok: true })
     expect(cocoa.job(job).runs.record(run_id).report).toEqual({ attempted: false })
     expect(rerun_report(cocoa, target)).toEqual({
@@ -333,8 +333,8 @@ describe('rerun_report', () => {
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.refresh()
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
+    await refresh_to_rest(cocoa)
 
     const target = { entity_id: campaign, run_id: String(start.run_id), members: true }
     expect(rerun_report(cocoa, target)).toEqual({ ok: true })
@@ -361,7 +361,7 @@ describe('lock_report', () => {
     })
 
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
     expect(lock_report(cocoa, { ...target, locked: true })).toEqual({ ok: true })
     expect(cocoa.job(job).runs.record(run_id).report_locked).toBe(true)
     expect(rerun_report(cocoa, target)).toEqual({
@@ -394,7 +394,7 @@ describe('save_report', () => {
     })
 
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.refresh()
+    await refresh_to_rest(cocoa)
     expect(save_report(cocoa, target, destination)).toEqual({ ok: true, path: destination })
     expect(fs.existsSync(path.join(destination, 'report', `${run_id}.txt`))).toBe(true)
 
@@ -412,7 +412,7 @@ describe('read_report', () => {
     const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
-    await cocoa.poll_job(job)
+    await poll_job(cocoa, job)
     await cocoa.report_run(job, run_id, 'auto')
     return [job, cocoa, run_id]
   }
