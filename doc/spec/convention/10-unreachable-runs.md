@@ -18,9 +18,14 @@ the next successful poll overwrites it. Nothing needs recovering by hand. (A
 scheduler that is down for one run is usually down for all of them — each
 run's own poll call reports it for itself.)
 
-A poll that **exits non-zero** is broken code rather than an unreachable
-scheduler, but the effect on cocoa is the same — it cannot see the run — so it
-is treated the same way: that run goes `UNREACHABLE` with
-`poll script failed: <captured output>` as the reason, and the failure is also
-raised as a loud operation error so the script gets fixed. Fixing it heals
-everything on the next tick.
+A non-zero exit, a timeout or exit 0 without a return line also makes
+the run `UNREACHABLE` and raises an operation error. An extra return
+line is ignored after the first. A malformed first line or an unknown
+status leaves the previous status unchanged. Polling continues, so a
+corrected script can recover on the next tick.
+
+A run waiting for a submission id cannot be polled. If the workspace
+closes during deployment or launch, cocoa records `ERROR` for interrupted
+work. On reopening, the first refresh also detects leftover active records
+without a submission id. An interrupted launch may have reached the scheduler
+before cocoa lost the id (§7.1).

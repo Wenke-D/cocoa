@@ -1,116 +1,183 @@
-# Working with an agent
+# Working with an Agent
 
-An AI agent can drive cocoa as you do: open a folder, start runs,
-follow them, cancel them, re-run a report. It reaches the same engine your window drives,
-and everything it does lands on your screen, stamped `agent`. This page is how
-to connect one, and the rules it should work by. The routes and their exact
-answers are the [agent interface](../spec/agent/43-agent-interface.md).
+The **Human** decides what to test, which parameters to use and how many
+runs to perform. The **Agent** executes that work in cocoa and reports the
+results. If a decision would change the experiment, the Agent asks the
+Human before proceeding. The Human decides on new hypotheses, wider
+parameter sweeps and follow-up runs.
 
-## Connecting
+[Execution rules](#execution-rules) · [Run management](#run-management) ·
+[Connection setup](#connection-setup) · [Socket access](#socket-access)
 
-cocoa answers on a Unix socket, `~/.local/share/cocoa/cocoa.sock`, **only
-while a cocoa window is open**. An agent may open one (rule 2). A cocoa started with `--profile <name>` answers on
-`cocoa-<name>.sock` beside it instead; point an agent there with
-`COCOA_SOCKET_PATH`. An agent reaches it one of two ways:
+## Execution rules
 
-- **Through MCP**, the usual way. Build the bundled server (`alors mcp::build`,
-  or `cargo build` in `cocoa-mcp/`) and register the binary with your agent's
-  MCP client — for Claude Code:
+The Agent uses cocoa for every run, including a requested smoke test.
+The Agent never runs experiment scripts directly or bypasses cocoa with
+`sbatch`, `scancel` or `ssh`. The job scripts handle scheduler access.
 
-  ```bash
-  claude mcp add cocoa -- /path/to/cocoa/cocoa-mcp/target/debug/cocoa-mcp-server
-  ```
+| Action | Responsibility |
+|---|---|
+| Create or reuse an experiment | The Agent follows the [scope and reuse guidelines](authoring.md#choosing-the-scope). A change in the Human's motivation alone does not require a new folder. |
+| Edit an experiment | The Agent edits the manifest and scripts in the experiment folder, keeps the description and report logic consistent with the purpose, and summarizes the changes. Remote copies must remain untouched. |
+| Prepare the execution environment | cocoa runs [`check` and `deploy`](authoring.md#5-the-job-scripts). The Agent never installs files manually before a run. |
+| Inspect records and reports | The Agent treats `runs/` and `report/` as read-only. The Human decides which history to keep. Reusing an experiment never authorizes the Agent to clear its history. |
+| Open a workspace | The Agent may open the project's experiment folder and must tell the Human which folder it opened. |
+| Close a window | Only the Human closes windows. The Agent leaves cocoa visible and never restarts, replaces or hides a running instance. |
+| Cancel a run | The Agent may cancel a run the Human identified for cancellation or a malfunctioning run the Agent started. |
+| Lock or unlock a report | The Agent may change a lock only at the Human's explicit request. |
+| Enable or send email | Each action requires an explicit request from the Human. Only the Human configures the sending account and recipients. |
 
-  or, in a client configured by JSON:
+## Run management
 
-  ```json
-  { "mcpServers": { "cocoa": { "command": "/path/to/cocoa-mcp-server" } } }
-  ```
+### Select the workspace
 
-  Its tools are `cocoa_help`, `cocoa_list_jobs`, `cocoa_list_campaigns`,
-  `cocoa_job`, `cocoa_campaign`, `cocoa_start`, `cocoa_cancel`,
-  `cocoa_lock_report`, `cocoa_send_mail` and `cocoa_open`. `cocoa_open` opens a folder, and starts
-  cocoa when it is not running (rule 2). It starts `cocoa` from the `PATH`, or
-  the app bundle on macOS. If cocoa is somewhere else, set `COCOA_APP` in the
-  server's environment to the cocoa executable.
-  `cocoa-mcp-server --help-ai` prints where this guidance lives.
+The Agent calls `cocoa_help` first. If cocoa is unavailable or the
+workspace is closed, the Agent calls `cocoa_open` with the absolute path
+of the folder containing the experiments. This opens a visible window
+and starts cocoa if necessary. The Agent must never run cocoa headlessly.
 
-- **Over HTTP on the socket**, for a script or a quick look:
+The MCP server initially sends its working directory with each request.
+After `cocoa_open`, it sends the workspace directory returned by cocoa.
+cocoa selects a workspace in this order.
 
-  ```bash
-  curl --unix-socket ~/.local/share/cocoa/cocoa.sock http://localhost/help
-  ```
+1. The workspace at or containing the supplied directory.
+2. The only open workspace below that directory.
+3. If neither rule selects a workspace, cocoa lists the open directories
+   and leaves the request unprocessed.
 
-Each window shows one folder, so each request needs to say which window it is
-for. The MCP server sends the directory where the agent runs, and cocoa picks
-the window on that directory, on a parent of it, or on the only open folder
-below it. After `cocoa_open`, the server sends the folder of that
-window instead. If no window matches, or several folders below the
-directory are open, the answer lists them and nothing is done. This is also the
-answer when one folder is open but the agent runs somewhere else. Over
-raw HTTP, send the directory percent-encoded in the `X-Cocoa-Directory` header.
-Without the header, cocoa answers only when exactly one folder is open.
+Opening a parent of an existing workspace requires the Human to close
+the nested workspace first. The Agent identifies that folder when asking
+the Human to close it.
 
-`GET /help` (the `cocoa_help` tool) describes every route from the running
-cocoa itself. Answers carry file locations rather than contents: the agent
-reads a run's record and report straight from disk. A report's location is its
-`.txt` — the short answer — or its `.html` when that is all it wrote; when both
-exist, the HTML, the long analysis, sits beside the text with the other
-extension.
+### Start and monitor a run
 
-## The rules
+| Step | Agent action |
+|---|---|
+| Find the experiment | The Agent calls `cocoa_list_jobs` or `cocoa_list_campaigns` and verifies the folder and declared parameters. Newly created experiments appear on refresh. |
+| Inspect the definition | The Agent calls `cocoa_job` or `cocoa_campaign` with the experiment name. |
+| Submit | The Agent calls `cocoa_start` with `experiment` and `parameters`. Every declared parameter needs a string or a list of strings. A campaign can dispatch every call without another prompt. |
+| Follow | The Agent matches the returned `run_id` to `id` in the same experiment's details. The run can exist before the scheduler returns a submission ID. |
 
-1. **Everything goes through cocoa.** Start runs with `cocoa_start`, follow
-   them with `cocoa_job`, stop them with `cocoa_cancel`, re-run a report
-   through the socket. Never submit or stop work by hand — no `sbatch`, no
-   `scancel`, no `ssh` to launch — so that you and the agent look at the same
-   runs. A quick test is still a cocoa experiment: make a
-   small smoke job for it in the open folder. cocoa lists it within a few
-   seconds.
-2. **If cocoa is not answering, or the folder is not open, open it, and say
-   so.** Call `cocoa_open`. It opens a window on the user's screen, in the cocoa
-   that is running or in a new one, and returns the experiments in it. If the
-   folder is open, or is inside an open one, it uses that window. Open the
-   folder that holds the project's experiments, not each experiment. Over raw
-   HTTP, send `POST /workspaces` with `{"path": "/absolute/folder"}`. If cocoa
-   is not running, start the app detached with the folder as its argument:
-   `setsid cocoa /absolute/folder >/dev/null 2>&1 &`, or
-   `open -a cocoa --args /absolute/folder` on macOS. Add `--profile <name>` for
-   a named profile's socket, then wait for the socket. Tell the user what you
-   opened, and leave it open. Never restart or replace a cocoa that is running.
-   Never run cocoa hidden or headless to get around the window.
-3. **Change an experiment in its folder, deliberately.** The folder is the
-   experiment: edit its manifest and scripts there, keep its `description` and
-   its report in step with its purpose, and say what changed. Never patch
-   what a run uses somewhere else — on the cluster, in a copied script —
-   where the user cannot see it.
-4. **Make it ready through `check` and `deploy`.** Putting the executable,
-   its configuration and its auxiliary material in place is those scripts'
-   job, run by cocoa before every start — never a step done by hand before
-   one. See [authoring §5](authoring.md#5-the-job-scripts).
-5. **Leave `runs/` and `report/` alone.** They are cocoa's. Read them; never
-   edit them.
-6. **Cancel only what you were asked to stop, or started yourself.** The
-   window asks a person to confirm a cancel; `cocoa_cancel` does not. Cancel a
-   run the user named, or one of your own that has gone wrong, and say which
-   run you cancelled and why. Cancelling a campaign run stops every member
-   still running; to stop just one, cancel it under its own job.
-7. **A locked report is the user's.** A run's report can be locked, in the
-   window or with `cocoa_lock_report`; while it is, it is not regenerated and
-   its run is not deleted (`report_locked` on the run says so). Lock or unlock
-   one only when the user asks. When something you were asked to do is
-   refused because a report is locked, say so and leave the lock alone.
-8. **Mail reaches people, so the user decides.** An experiment with a mail
-   script (`mailable` in `cocoa_list_jobs`) can mail a run's report to the
-   recipients the user set for it. Start a run with `mail: true` only when
-   the user asks for the result by mail; cocoa then sends it when the run
-   finishes and reports with nobody stepping in. Send a mail with
-   `cocoa_send_mail` only when the user asks. The mail account and the
-   recipients are the user's to set, in the window: when a mail is refused
-   because one is missing, say so.
-9. **The windows are the user's.** There is no way to close one over the
-   socket. cocoa refuses a folder that contains an open one until the user
-   closes that window: ask, naming the folder.
+For a job, the Agent checks `query_health` alongside `status`. When a query
+fails, `status` shows the last known state. For a campaign, the Agent can
+follow individual calls using the job name and member run ID.
 
-How to write the scripts themselves — and what a report should say — is
-[authoring.md](authoring.md).
+**After a timeout**, the Agent checks the run history and the relevant
+operation's status before retrying. If the outcome remains uncertain,
+the Agent reports that uncertainty to the Human. Repeating the request
+could submit duplicate work or send another email.
+
+### Read and summarize results
+
+The Agent reads the local files identified by `location.record`,
+`location.report` and `location.attachments`. When both report formats
+exist, `location.report` points to the text file. The HTML file has the
+same basename and a `.html` extension.
+
+The Agent reports the experiment name, run ID, execution status and
+validation result. A job can reach `SUCCEEDED` and still fail a numerical
+check. The summary should include the measured value and threshold when
+available. The Agent omits lists of fixed settings from the summary.
+If the report is missing or still being generated, the Agent states that
+explicitly.
+
+| Problem | Evidence to inspect |
+|---|---|
+| Job execution or report failure | The Agent checks `error`, `report_error` and the diagnostic report, if available. |
+| Campaign failure | The Agent checks the member runs and their reports, then reads `launch_failures` and `report.error` in the campaign record. |
+
+### Cancel a run
+
+`cocoa_cancel` takes the experiment name and run ID. It sends the request
+immediately without a confirmation dialog. To stop one campaign member,
+the Agent targets that member's job and run ID.
+
+A campaign cancellation can succeed for some members and fail for others.
+A member still deploying or launching may continue. The Agent checks the
+affected runs even if the request returns an error, then reports the run
+IDs, reason and actual outcomes. Only a confirmed `Cancelled` status
+establishes that a run stopped as requested.
+
+### Regenerate or lock a report
+
+The Agent checks `report_locked` before regeneration. If the lock blocks
+the operation, the Agent informs the Human and leaves the lock in place.
+The MCP tool for an explicitly requested lock change is `cocoa_lock_report`.
+
+Regeneration requires a [socket request](#socket-access). The MCP server
+has no regeneration tool.
+
+```http
+POST /experiments/{name}/runs/{run_id}/report
+```
+
+For a campaign, the optional body `{"members": true}` requests member
+reports first. After acceptance, the Agent follows the run until
+`report_running` is false and checks the latest outcome before reading
+`location.report`. Regeneration clears attachments and disables automatic
+email. Old report files may remain after a failure.
+
+### Send a report by email
+
+For an experiment with `mailable: true`, the Agent can fulfill two
+different requests from the Human.
+
+- **Email the result when ready.** The Agent sets `mail: true` on
+  `cocoa_start`. cocoa sends the report once after automatic generation.
+- **Send an existing report.** The Agent calls `cocoa_send_mail` for
+  the specified experiment and run.
+
+If the sending account or recipients are missing, the Agent tells the
+Human which setting is required. The Human manages both in the workbench.
+
+## Connection setup
+
+The Human builds the bundled MCP server with `alors mcp::build` from the
+repository root or `cargo build` in `cocoa-mcp/`. The Human then registers
+the binary in the MCP client.
+
+**Claude Code**
+
+```bash
+claude mcp add cocoa -- /path/to/cocoa/cocoa-mcp/target/debug/cocoa-mcp-server
+```
+
+**JSON configuration**
+
+```json
+{ "mcpServers": { "cocoa": { "command": "/path/to/cocoa-mcp-server" } } }
+```
+
+By default, `cocoa_open` starts `cocoa` from `PATH` or the app bundle on
+macOS. For a custom installation, the Human sets `COCOA_APP` in the MCP
+server's environment to the executable path. The command
+`cocoa-mcp-server --help-ai` prints the link to the [Agent instructions](../../manual.ai.md).
+
+## Socket access
+
+While a cocoa window is open, the Agent can access the same engine over
+HTTP on a Unix socket. The default socket is `$HOME/.local/share/cocoa/cocoa.sock`.
+For a named profile started with `--profile <name>`, the socket filename
+is `cocoa-<name>.sock`. The Human can set `COCOA_SOCKET_PATH` in the MCP
+server's environment to select that socket.
+
+```bash
+curl --unix-socket "$HOME/.local/share/cocoa/cocoa.sock" http://localhost/help
+```
+
+For experiment requests, the Agent sends the percent-encoded directory
+in the `X-Cocoa-Directory` header. Without the header, cocoa requires
+exactly one open workspace. `POST /workspaces` accepts a body such as
+`{"path": "/absolute/folder"}`.
+
+If cocoa is offline and MCP is unavailable, the Agent starts the app
+detached with the workspace path and waits for the socket. For a named
+profile, the Agent includes `--profile <name>` in the app arguments.
+
+| Platform | Command |
+|---|---|
+| Linux | `setsid cocoa /absolute/folder >/dev/null 2>&1 &` |
+| macOS | `open -a cocoa --args /absolute/folder` |
+
+The [Agent interface](../spec/agent/43-agent-interface.md) documents the
+routes, request bodies and response fields.

@@ -1,11 +1,11 @@
 # 2. `cocoa.toml` — a job
 
-A **job** is an independently launchable experiment. One start = one run = one
-submission.
+A **job** is an independently launchable experiment. An accepted start creates
+one run. Deployment or launch can fail before a submission id arrives.
 
 ```toml
 kind        = "job"
-name        = "solver-gpu"          # platform-wide unique
+name        = "solver-gpu"          # unique in the workspace
 description = "GPU solver sweep"    # optional
 
 [render]
@@ -25,7 +25,7 @@ description = "Which backend the solver is built against"
 [launch]
 command     = "./launch.sh"         # gets --script and --run
 
-[[launch.params]]                   # ALL required; passed as --mesh v --gpu v
+[[launch.params]]                   # ALL required; passed as --mesh v --profile v
 name        = "mesh"
 type        = "string"
 description = "Mesh resolution, cells per side"

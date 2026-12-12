@@ -1,0 +1,99 @@
+# Running experiments in the workbench
+
+This guide covers the desktop controls available to the **Human**.
+The [Agent guide](agents.md) covers the equivalent operations over MCP
+and the Unix socket.
+
+## Open a workspace
+
+The Human selects **Open folder** in the Explorer or runs
+`cocoa /absolute/path/to/experiments`. Each workspace opens in its own
+window. Workspaces cannot overlap.
+
+cocoa scans the workspace root and two levels below it for `cocoa.toml`.
+The scan stops at each experiment folder. A campaign and all the jobs it
+calls must be visible in the same window.
+
+For a local example, the Human can open the repository's [examples](../../examples/README.md)
+folder. The workspace includes three jobs and one campaign.
+
+## Start a run
+
+1. The Human selects a job or campaign in the Explorer and clicks **Launch**.
+2. The Human supplies every parameter. For the bundled `solver-gpu` job,
+   example values are `nodes = 64` and `gpu = 0`.
+3. If the experiment supports email, the Human can enable **Mail the report**.
+   The Human configures the sending account in Settings and recipients in
+   the experiment settings.
+4. The Human clicks **Launch** on the form to submit the request. A campaign
+   can start all planned calls without a separate confirmation.
+
+A new job run may appear while cocoa is still deploying files or waiting
+for a submission ID. If deployment would disrupt an active run, the job's
+check can reject the request before cocoa creates a run.
+
+### Reuse parameters
+
+The history row's context menu offers two actions.
+
+| Action | Effect |
+|---|---|
+| **Refill** | Opens the launch form with the previous values for review or editing. |
+| **Start over** | Submits the previous values immediately. |
+
+For a campaign member with status `FAILED`, `CANCELLED` or `ERROR`, the
+Human can use the call's context menu to retry that call. Submitting the
+replacement preserves the previous attempt in the job history and leaves
+the other members unchanged.
+
+## Monitor or cancel a run
+
+The Human can open a run from the job history or a campaign's list of
+calls. cocoa refreshes the workspace automatically. The Human can select
+**Refresh now** to request an update. A run's status may take several
+refreshes to change while cocoa waits for the scheduler.
+
+| Scope | Action |
+|---|---|
+| One job run, including a campaign member | The Human selects **Cancel Run** and confirms. |
+| A campaign | The Human selects **Cancel Campaign** and confirms. cocoa requests cancellation for each eligible member. |
+
+Cancellation requires a submission ID. A run still deploying or launching
+may continue. The next polls establish the outcome, so the Human should
+check the final status of each affected run.
+
+Closing a workspace stops monitoring. Submitted work can continue on the
+scheduler. On reopening, cocoa resumes polling and generates pending reports.
+Closing during deployment or launch can interrupt the script and leave the
+run in `ERROR`. Closing the last window quits cocoa. The next session
+restores the previous workspaces.
+
+## Review a report
+
+The run page displays the plain-text report directly. **Open** displays
+the HTML report, with options to search and copy its source.
+**Attachments** opens the attachment folder in the system file manager.
+**Visualize** starts the experiment's optional viewer.
+
+The Human checks the report for the experiment's result and the measurements
+that support it. If a campaign fails, the individual job reports may identify
+the cause.
+
+### Regenerate or protect a report
+
+**Regenerate** runs the current report script against an existing run.
+On a campaign, **Members, then campaign…** regenerates the member reports
+first. If any member report fails, cocoa skips the aggregate report.
+
+Regeneration clears the attachment directory and disables automatic email.
+Old text or HTML files can remain after a failure. The Human should check
+the latest report status before relying on those files.
+
+**Lock** prevents regeneration and deletion of the associated run.
+A locked member report also prevents deletion of its campaign run.
+
+## Repair records manually
+
+Only the Human may edit records manually. The Human must close the workspace
+before making repairs because cocoa loads run records when the workspace
+opens. The Agent always treats `runs/` and `report/` as read-only.

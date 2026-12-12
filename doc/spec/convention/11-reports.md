@@ -1,30 +1,27 @@
 # 11. Reports
 
-On the healthy path, report progress is part of the status axis, not a second
-one: `COMPLETED` → `ANALYZING` → `SUCCEEDED` *is* the report lifecycle, and a
-report script that fails leaves the run at `ERROR` with its output attached.
-That `ERROR` is the one healable case: fixing the script and re-running report
-by hand moves the run to `SUCCEEDED` — the cluster had already said
-`COMPLETED`, and `SUCCEEDED` is cocoa's word for finished *and* reported
-(§7.3).
+For a completed job, report generation follows the sequence
+`COMPLETED` → `ANALYZING` → `SUCCEEDED`. If generation fails, the
+status becomes `ERROR`. Successful regeneration restores `SUCCEEDED`
+without rerunning the job (§7.3.2).
 
-The one report off that axis is a `FAILED` run's. Its status is already
-terminal and is the cluster's to set, so its report keeps its own state —
-owed, landed, failed — in the record's `report` field (§7.3.1).
+A failed job retains status `FAILED`. Its `report` field tracks generation
+separately as pending, generated or failed (§7.3.1).
 
-A report is `report/<run_id>.txt`, `report/<run_id>.html`, or both. It has
-landed when at least one of the two is on disk; a script that writes neither
-has failed, however it exited.
+A report is `report/<run_id>.txt`, `report/<run_id>.html`, or both. cocoa
+checks that the script exited successfully and at least one file exists.
+It does not check the verdict or the age of the files.
 
-It follows that:
+Regeneration empties the attachment directory (§7.3) but leaves the
+existing text and HTML in place for the script to overwrite. Update every
+format the script produces. A failed regeneration can leave an older
+report or partial output on disk. Check the latest report outcome before
+using a file. For a `FAILED` job, inspect `report.error` in the record.
+For a completed job, inspect its status and `error`. A campaign keeps
+its own report outcome in `report` (§8.3).
 
-- a succeeded run always has a report: its `.txt`, its `.html`, or both;
-- a `FAILED` run has one once its report has landed — not while it is owed,
-  not when its script failed, and not if it was `FAILED` before 2026-10-06
-  until someone reports it by hand;
-- a `CANCELLED` or `ERROR` run has no report;
-- `runs/<run_id>/report/attachment/` exists only when the last report
-  attached something (§7.3).
+A cancelled job gets no automatic report. A legacy `FAILED` record
+without a `report` field can be reported by hand (§7.3.1).
 
 ## 11.1 Which format, for what
 

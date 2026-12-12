@@ -21,13 +21,14 @@ outside the folder, removed when it exits.
 
 Records are written atomically: temp file, then rename.
 
-A launch that fails leaves its rendered artifact in place and writes no record
-(§7.1) — the file is there for inspection, and the run id it was rendered under
-is never reused (§5).
+If the initial command (`launch` or `deploy`) cannot start, cocoa drops the
+reserved record. The rendered artifact may remain. Once the start is
+accepted, a deployment or launch failure leaves an `ERROR` record (§7.1,
+§7.6).
 
-A malformed `run.json` fails **that run only**, which is shown as a broken row
-carrying its error. It does not blank the folder's history — one corrupt file
-must not hide hundreds of good runs.
+If cocoa cannot read or parse a `run.json`, it keeps that id occupied
+while loading the other records. The window and the agent's run list skip
+the unreadable record.
 
 cocoa never edits a script, a template, or a report.
 
@@ -49,15 +50,14 @@ cannot be resolved (§9.2) has nothing left to delete and does not block the
 rest. Deletion therefore never leaves half a fan-out behind: no campaign
 pointing at members that are gone, no member naming a campaign that is.
 
-Only a finished run can be deleted. An active run is refused — cancel is how
-work stops — and so is `UNREACHABLE`: a run cocoa cannot see may still be
-running, and deleting its record would be the one way to never find out. A
-`FAILED` run whose report is still owed is refused until it lands (§7.3.1), and
-a run whose report is locked until it is unlocked (§7.3.3). A
-campaign run must be settled **and** every resolvable member finished, owed
-reports included: a campaign settles when one member fails (§9.1) while another
-may still be running, and a running record is never deleted. A locked report
-holds it too, the campaign's own or any member's.
+Deletion requires a terminal status. An unreachable run may still be
+active. A pending report blocks deletion until the attempt finishes
+(§7.3.1). A locked report blocks deletion until unlocked (§7.3.3).
+
+For a campaign, the campaign itself and every resolvable member must have
+finished. An unresolved member can cause `ERROR` while another member is
+still running (§9.2). Locks and pending reports on members also prevent
+deletion.
 
 Because a run id is derived from the folder's own runs (§5), deleting the
 newest run hands its id, and every id above what remains, back to the next

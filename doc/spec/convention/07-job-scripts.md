@@ -6,29 +6,34 @@
 ./launch.sh --script runs/41/job.sbatch --run 41 --mesh 256 --profile false
 ```
 
-Receives the entity-relative path of the rendered artifact, the run id, and the
-launch params as pairs (§6). It submits however it likes — ssh, sbatch, a local process — and
-must print the identifier cocoa will track it by:
+The launch script receives the rendered file path relative to the job
+folder, the run ID and the launch parameters as argument pairs (§6).
+It submits the work locally or through a scheduler and prints the
+submission ID.
 
 ```
 COCOA_RETURN: 5001
 ```
 
-The **last** `COCOA_RETURN` line wins, so a script may retry and log freely
-before it. A launch that exits 0 without one is an error: it is reported, and
-**nothing is recorded** — cocoa will not track a run it cannot identify.
+cocoa uses the last `COCOA_RETURN` line. Its payload must be a single
+non-empty token. A start can be accepted before the scheduler answers.
 
-The payload must be a single token — a return line with whitespace is the same
-error as a missing one. On any launch failure (non-zero exit, timeout, or a
-missing or invalid return line), the start fails: no run record is written, the
-run id is consumed and never reused (§5), and the rendered artifact stays in
-`runs/<run_id>/` for inspection.
+- With `CURRENT`, cocoa reserves the run and starts `launch`. If the
+  command cannot be spawned, cocoa refuses the start and drops the record.
+- With `STALE`, cocoa first starts `deploy` (§7.6). Once accepted, the
+  run already has a record. If `launch` cannot be spawned after deployment,
+  the run ends at `ERROR`.
+- While waiting for the launch result, the record reads `STARTING` with
+  an empty `submission_id`. A non-zero exit, timeout or missing or invalid
+  return line moves the run to `ERROR` with the diagnostic. The rendered
+  artifact stays in the run directory. Without an ID, cocoa cannot track
+  the submission, even if the scheduler accepted it.
 
-The submission id is opaque to cocoa: any non-empty token without whitespace.
-cocoa stores it in the record and hands it back to `poll`, `report` and `cancel`
-for the rest of the run's life.
+cocoa stores the submission ID unchanged and passes it to `poll`,
+`report` and `cancel`.
 
-The record written at this point holds both parameter sets separately:
+After a successful launch the record includes both parameter sets, the
+submission ID, the origin and the check result.
 
 ```json
 {
@@ -36,13 +41,15 @@ The record written at this point holds both parameter sets separately:
   "submission_id": "5001",
   "render": { "size": "256", "backend": "cuda" },
   "launch": { "mesh": "256", "profile": "false" },
+  "origin": { "by": "agent" },
+  "deploy": { "check": "CURRENT" },
   "status": "STARTING",
   "history": [ { "status": "STARTING", "at": "2026-08-17T12:40:11+02:00" } ]
 }
 ```
 
-The values keep their shapes (§2.2): a list is a JSON array. What the record
-holds is what a Start over sends again.
+The record preserves parameter types (§2.2), including arrays for lists.
+**Start over** reuses those values.
 
 ## 7.2 `poll`
 
@@ -50,32 +57,23 @@ holds is what a Start over sends again.
 ./poll.py --submission 5001
 ```
 
-Called once per active run with that run's submission id — the same shape
-`cancel` gets — and answers for that one run, no id prefix needed:
+cocoa invokes the poll script separately for each active run with a
+submission ID. Each invocation prints one return line without an ID prefix.
 
 ```
 COCOA_RETURN: FAILED slurm reported TIMEOUT after 4h
 ```
 
-Everything after the status is a free-text reason, kept and displayed as-is.
+Text after the status is a free-text reason. A change to `FAILED` or
+`UNREACHABLE` stores that reason. Other status changes clear it.
 
-The answer is exactly one line, always — a run that is simply still running
-is still an answer (`RUNNING`), and a poll with nothing to print is broken
-code, treated as §10 treats a non-zero exit. One call per run rather than one
-aggregated call, so a script stays a line of `squeue -j $sub` rather than a
-loop with parsing, and one run's slow or broken poll never speaks for
-another's.
+The script maps scheduler states to cocoa statuses. For example, a Slurm
+script can map `COMPLETING` to `RUNNING` and both `TIMEOUT` and
+`NODE_FAIL` to `FAILED`. A successful execution returns `COMPLETED`.
+cocoa assigns `SUCCEEDED` after successful report generation (§9).
 
-Poll is where a scheduler's vocabulary gets translated: slurm's `COMPLETING`
-is reported as `RUNNING`, `TIMEOUT` and `NODE_FAIL` as `FAILED`. That mapping
-belongs to the script, which knows its scheduler. cocoa maintains no table of
-foreign state names.
-
-Note that poll reports `COMPLETED`, not `SUCCEEDED`: it speaks only for the
-cluster, and `SUCCEEDED` is cocoa's word for "finished and reported" (§9).
-
-If the first token after `COCOA_RETURN: ` is the keyword `UNREACHABLE` rather
-than a status word, cocoa cannot currently see this run — see §10.
+When the scheduler cannot be reached, the script returns `UNREACHABLE`.
+A missing return line or non-zero exit also causes a query failure (§10).
 
 ## 7.3 `report`
 
@@ -83,139 +81,91 @@ than a status word, cocoa cannot currently see this run — see §10.
 ./report.py --run 41 --submission 5001 --attachment-dir runs/41/report/attachment
 ```
 
-Must produce `report/<run_id>.txt`, `report/<run_id>.html`, or both. The
-plain text is the quick answer, shown on the run's page as it is; the HTML is
-the long read, opened from there. With both, the text is the verdict and the
-HTML the reading behind it (§11.1). cocoa creates the `report/` directory
-beforehand; its contents are entirely the script's business.
+cocoa creates the `report/` directory before invoking the script.
+The script must write `report/<run_id>.txt`, `report/<run_id>.html` or
+both (§11.1). After exit 0, cocoa checks for at least one of these files.
 
-**Attachments.** What a report brings beside its text — plots, tables, a
-copied output tree — goes in the directory `--attachment-dir` names, relative
-to the folder like every path cocoa passes: `runs/<run_id>/report/attachment/`.
-cocoa empties and creates it before every run of the script, so a re-run
-replaces the attachments as it replaces the report, and removes it again
-(with `runs/<run_id>/report/`) when the script left it empty. Attaching is
-optional and never checked: a report with nothing attached is a whole report.
+The script may write plots, tables and other attachments to the relative
+path supplied in `--attachment-dir`, normally
+`runs/<run_id>/report/attachment/`. cocoa clears this directory before
+each invocation and removes it and its empty parent if the script leaves
+no attachments.
 
-cocoa runs `report` automatically when a run reaches `COMPLETED`, holding the
-run at `ANALYZING` until it finishes (§9), and when it reaches `FAILED`, beside
-a status it never changes (§7.3.1). When the script exits 0, cocoa verifies
-that `report/<run_id>.txt` or `report/<run_id>.html` exists; with neither,
-the report has failed.
+cocoa invokes `report` automatically after `COMPLETED` and `FAILED` with
+the same arguments. The environment variable `COCOA_RUN_STATUS` identifies
+the original outcome. A completed run enters `ANALYZING` while the script
+runs. A failed run retains its status (§7.3.1).
 
-The arguments are the same either way. The cluster's outcome is in the
-environment instead (§6): `COCOA_RUN_STATUS=COMPLETED` or
-`COCOA_RUN_STATUS=FAILED`, so one script can serve both and one written before
-the variable existed keeps working.
-
-Re-running report by hand is available for any run whose cluster outcome was
-`COMPLETED` — including one left at `ERROR` by a failed report — or `FAILED`,
-and overwrites the output. A successful re-run moves a `COMPLETED` run to
-`SUCCEEDED` (§11); a `FAILED` run stays `FAILED` (§7.3.1). How a re-run is
-asked for and lands is §7.3.2.
+After a report script changes, the Human or Agent can request regeneration
+for a completed or failed run (§7.3.2).
 
 ### 7.3.1 A failed run's report
 
-A failed run is the one most in need of a report: the script is where a person
-finds out which stage broke and why. So `FAILED` gets one too — but beside the
-status, never on it. `FAILED` is the cluster's verdict, and nothing the report
-script does can change it: a report that lands does not make the run
-`SUCCEEDED`, and one that fails does not make it `ERROR`.
-
-The report's state therefore lives in the record, in the campaign report's shape
-(§8.2):
+When a job fails, cocoa stops polling and records `FAILED` as the terminal
+status. Report generation cannot change that status or the run's end time.
+cocoa stores the report outcome separately in `report`, using the same
+fields as a campaign report (§8.2).
 
 ```json
 { "status": "FAILED", "reason": "slurm reported NODE_FAIL",
   "report": { "attempted": true, "at": "2026-10-06T14:02:40.123+02:00" } }
 ```
 
-- **Owed.** The poll answer that moves a run to `FAILED` writes
-  `"report": { "attempted": false }` in the same write; so does a re-run by
-  hand (§7.3.2). That is the whole of
-  "in flight": the run reads `FAILED` at once, its clock stops there (§9), and
-  it never passes through `ANALYZING`. cocoa runs `report` on the same tick.
-  An owed report survives a close and is taken on the next session's first
-  tick, as an `ANALYZING` run's is.
-- **Landed.** `attempted: true` and `at`, with `report/<run_id>.txt` or
-  `report/<run_id>.html` on disk.
-- **Failed.** `attempted: true`, `at`, and `error` with the script's captured
-  output — a non-zero exit, a timeout, or neither report file. The
-  failure is raised as an operation error as well, like any report's. It is
-  not retried: re-running by hand is the remedy (§7.3.2), and a re-run
-  records its own outcome here, success or failure, and moves no status.
+| Report state | Record fields | Behavior |
+|---|---|---|
+| Pending or running | `attempted: false` | cocoa sets this field when it records `FAILED` or accepts a regeneration request. The job skips `ANALYZING`. |
+| Generated | `attempted: true`, `at` | The script succeeded and at least one report file exists. |
+| Failed | `attempted: true`, `at`, `error` | The script exited unsuccessfully, timed out or left no report file. cocoa reports the operation error and retains the diagnostic. |
 
-Polling stops at `FAILED` as at any terminal status. A run recorded `FAILED`
-without a `report` field predates this rule; it owes nothing, is never
-reported on its own, and can be reported by hand.
+cocoa resumes pending reports when the workspace reopens. Deletion is
+blocked while generation is pending or in progress (§12.1). After a report
+failure, another attempt requires an explicit regeneration request.
+Legacy `FAILED` records without a `report` field also require an explicit
+request.
 
-A run is not deleted while its report is owed (§12.1): the script would write
-`report/<run_id>.*` after the record had gone, for the next run that takes the
-id to find.
-
-`CANCELLED` still has no report: the run stopped because someone asked, not
-because it broke. And a campaign is unchanged: its member's own report runs, but
-a campaign with a `FAILED` member still settles `FAILED` with no campaign report
-(§8.3, §9.1).
+A cancelled job receives no report. A failed campaign member can have its
+own diagnostic report even though it prevents aggregation (§8.3, §9.1).
 
 ### 7.3.2 Re-running a report by hand
 
-A person (the run page's `Regenerate`) or an agent
-(`POST /experiments/{name}/runs/{run_id}/report`) can ask for a job run's
-report again — after rewriting the script, say, to regenerate every report it
-ever wrote. Asking runs nothing. It marks the report **due**, exactly as the
-automatic path marks it: a `COMPLETED`-path run moves to `ANALYZING`, a
-`FAILED` run's report becomes owed (§7.3.1). The refresh tick then runs it
-like any due report — asked for at once rather than at the next tick — so
-there is one way a report runs and one way its outcome lands:
+The Human selects **Regenerate** on the run page. The Agent uses
+`POST /experiments/{name}/runs/{run_id}/report`. Both operations are
+asynchronous. cocoa marks the report as pending and requests a refresh.
+The Agent can follow progress through `report_running` (§43.4).
 
-- a `COMPLETED`-path run ends `SUCCEEDED` when the report lands, and `ERROR`
-  with the script's output when it does not — the healable `ERROR` of §11,
-  whatever the run was before. A run that had succeeded keeps its end time:
-  the first terminal change dates it (§9), and a re-run's are later ones;
-- a `FAILED` run stays `FAILED`, its report state recording the outcome.
+| Original job outcome | During regeneration | On success | On failure |
+|---|---|---|---|
+| `COMPLETED` | `ANALYZING` | `SUCCEEDED` | `ERROR` with the script diagnostic |
+| `FAILED` | `FAILED` | `FAILED` with a new report | `FAILED` with `report.error` |
 
-The answer to the asking is therefore "due", not "done": the run reads its
-report as in flight until the outcome lands, and a failure is raised as an
-operation error then, as an automatic report's is.
+A job that completed successfully but encountered a report error remains
+eligible for regeneration. cocoa rejects the request if the job never
+reached `COMPLETED` or `FAILED`, its manifest is invalid, or the report
+is locked, pending or already in progress.
 
-Refused, with the reason: a run whose cluster outcome was neither
-`COMPLETED` nor `FAILED` (still running, `CANCELLED`, an `ERROR` that never
-completed); a run whose report is already due or running — two scripts never
-write one run's report at once; and a folder whose manifest does not load.
-
-Who asked is not recorded. The record has one `origin`, for who started the
-run (§8.2 for a campaign's), and a status change carries only its status and
-moment; a re-run's `ANALYZING` is in the history like any other, and its
-asker is not a fact any reader of the record has needed.
-
-A campaign run's own report is regenerated the same way, and keeps the
-campaign's end where it was (§8.3); its members' reports are each re-run under
-their own jobs — one at a time, or all of them before the campaign's in one
-asking (§8.3).
+The first terminal status determines the run's end time (§9). Regeneration
+can add status changes to the history but preserves the original end time
+and `origin`. The record does not identify who requested regeneration.
+Campaign regeneration follows §8.3.
 
 ### 7.3.3 Locking a report
 
-A report someone means to keep can be **locked**: by a person (the report
-row's `Lock`) or an agent (`POST /experiments/{name}/runs/{run_id}/report/lock`
-with `{"locked": true}`), and unlocked the same way with `false`. The record
-carries it, and only while it holds:
+The Human can lock a report from the run page. The Agent can change a lock
+only at the Human's explicit request, using
+`POST /experiments/{name}/runs/{run_id}/report/lock` with
+`{"locked": true}` or `{"locked": false}`. The record includes
+`report_locked` only while the lock is active.
 
 ```json
 { "run_id": 42, "status": "SUCCEEDED", "report_locked": true }
 ```
 
-While it holds, the two ways cocoa would otherwise replace or remove the
-report are refused, with the reason: regenerating it (§7.3.2) and deleting the
-run (§12.1). A campaign run takes its members with it when it is deleted, so
-it is held by its own locked report and by any member's. Nothing automatic is
-held back: a report runs on its own once, before there is anything to lock.
+A lock prevents regeneration and deletion of the run. A locked member
+report also prevents deletion of its campaign run (§12.1).
 
-Locking needs a report on disk that is not being written; a run with none, or
-one whose report is due or running, is refused. Unlocking always succeeds, and
-asking for the state the report is already in changes nothing. A campaign run's
-own report locks the same way (§8.3). A person and an agent lock and unlock
-alike; an agent does it only when the user asks (the agent manual's rule).
+Locking requires a report file on disk with no pending or active generation.
+The same rules apply to campaign reports (§8.3). Repeating the current lock
+state has no effect.
 
 ## 7.4 `cancel`
 
@@ -223,11 +173,13 @@ alike; an agent does it only when the user asks (the agent manual's rule).
 ./cancel.sh --submission 5001
 ```
 
-Cancels one submission. Returning 0 does **not** make the run cancelled — it
-moves the run to `CANCELLING`, and only a later poll reporting `CANCELLED`
-settles it. A non-zero exit or timeout is a cancel failure: the run keeps its
-current status, nothing moves, and the captured output is shown as an operation
-error.
+The script requests cancellation for one submission. The run needs a
+submission ID and a
+status of `STARTING`, `PENDING`, `RUNNING` or `UNREACHABLE`. Exit 0 moves
+a still-cancellable run to `CANCELLING`. Follow subsequent polls for the
+actual outcome. Work can finish before the stop takes effect. A non-zero
+exit or timeout reports an operation error and leaves the status unchanged
+by this request.
 
 ## 7.5 `check`
 
@@ -235,9 +187,9 @@ error.
 ./check.sh
 ```
 
-Asked before **every** start, with no arguments: is what this job runs — its
-executable, its configuration, whatever else its runs expect to find — in
-place, and may it be put there now? It answers exactly one line:
+Before each start, cocoa invokes `check` without arguments to determine
+whether the executable, configuration and supporting files are ready.
+The script prints exactly one of the following responses.
 
 ```
 COCOA_RETURN: CURRENT
@@ -247,47 +199,37 @@ COCOA_RETURN: CONFLICT The solver binary is in use by run 38.
 
 | Word | Means | cocoa |
 |---|---|---|
-| `CURRENT` | everything is in place | launches at once (§7.1) |
-| `STALE` | something must be put in place, and nothing running is harmed by that | runs `deploy` (§7.6), then launches |
-| `CONFLICT` | something must be put in place, but doing it now would race with work in progress | refuses the start |
+| `CURRENT` | Required files are ready | Launch immediately (§7.1) |
+| `STALE` | Deployment is necessary and safe | Deploy (§7.6), then launch |
+| `CONFLICT` | Deployment could disrupt active runs | Reject the start |
 
-Everything after the word is the reason, kept and shown as-is: on the run, as
-the *why* of its deploy, and to whoever a `CONFLICT` refused. It is read on its
-own, away from the word and the script, so it is **one full sentence saying
-why** — `Nothing has been deployed yet.`, not `nothing deployed yet`, which
-beside the run's `Deployed 10:32` reads as the deploy's outcome. `CURRENT`
-needs no reason, and one given is not shown.
+The script determines whether deployment is safe. For example, replacing
+a binary used by an active run may cause a conflict. The script can inspect
+`runs/*/run.json` to identify active runs (§12).
 
-The judgement is the script's alone: cocoa does not know what a deploy touches or
-what a running run reads — whether a new config file is harmless while runs
-are going and a new binary is not is exactly the kind of thing only the folder
-knows. A check may read `runs/` to see what is active (§12); its records are
-safe to read.
+For `STALE` or `CONFLICT`, the script should append a complete sentence
+explaining the reason. cocoa displays it on the run page or in the
+rejection message. `CURRENT` requires no explanation.
 
-A `CONFLICT` refuses the start as a bad value would: nothing is recorded, no
-run id is taken, and the reason is what the person or agent who asked is
-shown. Start again once what it names is over. So does a check that cannot
-say — a non-zero exit, a timeout, no line, more than one, or a word other than
-these three — with the captured output: whatever it would have said, cocoa
-will not guess it.
+A conflict, non-zero exit, timeout, invalid result or incorrect number of
+return lines prevents the start. cocoa reports the reason without allocating
+a run ID or writing a record.
 
-The check runs **after** the start's values are validated and its template
-rendered, so a start refused for a typing mistake never runs it, and **before**
-anything is written.
+For a direct job start, cocoa validates the parameters and renders the
+template before checking, then writes the record after the check passes.
+A campaign validates the plan and checks its jobs before rendering the
+individual calls during dispatch (§8.2).
 
-**One start at a time.** A job is checked and deployed by one start at a time:
-a second start of the same job, made while the first is checking or
-deploying, waits for it and then checks afresh — so it sees what the first
-deployed, and two deploys never write over each other. The wait lasts until
-the first start's runs are launched.
+**Concurrent starts.** cocoa serializes checks and deployments per job.
+A second start waits for the current check and any resulting deployment
+and launch initialization to finish, then runs its own check.
 
-A campaign start checks each job its plan calls **once**, before dispatching
-anything (§8.2). Validation is all-or-nothing, as for the plan itself: a
-`CONFLICT` or a broken check on any job refuses the whole start, naming every
-job at fault, and nothing is dispatched. A stale job is deployed once, and all
-the campaign's members of that job wait on that one deploy.
+A campaign checks each distinct job once before dispatch (§8.2). If any
+check fails or returns `CONFLICT`, cocoa identifies the affected jobs
+and rejects the entire start. All calls to the same stale job share one
+deployment.
 
-A run records what its check said:
+The run record includes the check result and any deployment details.
 
 ```json
 { "run_id": 42, "status": "STARTING",
@@ -295,9 +237,9 @@ A run records what its check said:
               "at": "2026-10-06T15:02:40.123+02:00" } }
 ```
 
-`check` is `CURRENT` or `STALE` — a `CONFLICT` leaves no run to record it on —
-`reason` is what the script said beside the word, and `at` and `error` belong
-to the deploy (§7.6). A run recorded before this rule has no `deploy` field.
+The `deploy.check` field contains `CURRENT` or `STALE`. The optional
+`reason` contains the explanation from the script. The fields `at` and
+`error` describe the deployment (§7.6). Older records may omit `deploy`.
 
 ## 7.6 `deploy`
 
@@ -305,33 +247,24 @@ to the deploy (§7.6). A run recorded before this rule has no `deploy` field.
 ./deploy.sh
 ```
 
-Puts in place what `check` found stale — builds the executable, copies it and
-its auxiliary material where the job's runs expect it, on whatever machine
-they run. No arguments; exit 0 means it is done. It prints nothing to cocoa.
+The deployment script builds or copies the required executable and
+supporting files to the execution environment. It takes no arguments
+and requires no return line. cocoa records each waiting run as `DEPLOYING`
+and processes the script result asynchronously.
 
-A deploy is spawned rather than waited for, as a launch is (§7.1): every run
-whose start asked for it is recorded at once as `DEPLOYING`, and the refresh
-tick collects the script's outcome:
+| Outcome | Effect on waiting runs |
+|---|---|
+| Exit 0 | cocoa sets `deploy.at`, changes the status to `STARTING` and invokes `launch` without another check (§7.1). |
+| Non-zero exit or timeout | cocoa records `ERROR` and stores the diagnostic in `error` and `deploy.error`. No work is submitted. The next start performs a fresh check. |
 
-- **exit 0** — each run waiting on it moves to `STARTING`, its `deploy.at`
-  set, and its `launch` is spawned exactly as at a start (§7.1). A deploy is
-  not followed by a second check: exit 0 is the script saying it is done.
-- **non-zero exit or timeout** — each run waiting on it moves to `ERROR`, with
-  the captured output in its `error` and its `deploy.error`. None of them was
-  ever submitted. The failure is raised as an operation error as well; nothing
-  retries it, and the next start checks afresh.
+During deployment, runs have no submission ID. cocoa skips polling,
+refuses cancellation and prevents deletion (§12.1). A campaign cancellation
+identifies any members still deploying.
 
-A `DEPLOYING` run has no submission, so there is nothing to poll and nothing
-to cancel yet: a cancel is refused until it has launched, and a campaign cancel
-names such members as not cancelled rather than passing over them. It cannot be
-deleted while it is waiting (§12.1).
-
-A close while a deploy is running kills it, and every run waiting on it is
-moved to `ERROR` at the close — it was never launched, and nothing will launch
-it. A *crash* leaves runs at `DEPLOYING` with nothing to finish them; the next
-session's first tick moves them to `ERROR`, as it does a launch left
-unanswered (§10). What a killed deploy had already put in place is the
-folder's: the next check says whether it is current.
+Closing the workspace stops deployment and marks the waiting runs as
+`ERROR`. After a crash, the first refresh detects interrupted deployments
+and marks those runs as `ERROR` (§10). The next check must account for
+any files already copied.
 
 ## 7.7 `visualize`
 
@@ -339,36 +272,26 @@ folder's: the next check says whether it is current.
 ./visualize.py --run 41 --report-dir report --attachment-dir runs/41/report/attachment
 ```
 
-**Optional** — the one script a manifest may leave out. It opens a viewer on
-one reported run: a plotting window, ParaView on the output tree, a dashboard
-in the browser — whatever looking at a run takes beyond reading its report.
-`--report-dir` is the folder's report directory, where the run's
-`<run_id>.txt`, `<run_id>.html`, or both are (§7.3); `--attachment-dir` is the run's attachment
-directory, which exists only when the report attached something.
+The optional `visualize` script opens a viewer for a run with a report.
+The Human selects **Visualize** on the run page. The Agent interface has
+no equivalent operation (§43).
 
-cocoa never runs it on its own. A person asks for it — the run page's
-`Visualize` — once the run has a report on disk, in either format, and
-not while that report is being generated. Any status will do: a `FAILED`
-run's landed report is looked at as a succeeded run's is. Refused, with the
-reason: a folder with no `[visualize]`, a run with no report, and a folder
-whose manifest does not load.
+- `--report-dir` identifies the directory containing the text or HTML report.
+- `--attachment-dir` identifies the attachment directory. The directory
+  exists only when the report has attachments.
 
-A viewer is the person's to drive and to close, so it is not a script cocoa
-waits for:
+A valid manifest, a `[visualize]` command and an available report are
+required. A failed job with a report is eligible. cocoa refuses the request
+while report generation is in progress or if the viewer cannot start.
 
-- it starts in a session of its own, and the asking is answered as soon as
-  it has started. A script that cannot be started at all is refused with
-  the reason;
-- it has **no timeout**, and a close leaves it open;
-- nothing is recorded: the run, its status and its report are untouched, and
-  several viewers may be open at once, on one run or many;
-- its stdout and stderr go to a temporary file outside the folder, not read
-  for `COCOA_RETURN:` lines. When it exits non-zero — at once, or an hour
-  later while cocoa is still open — that is raised as an operation error
-  with the end of its output. Exit 0 says nothing.
+The viewer runs in its own session without a timeout. The operation returns
+as soon as the process starts. Multiple viewers can run concurrently and
+remain open after cocoa closes. The Human controls and closes them.
 
-It is a person's action: the agent interface does not offer it (§43), since
-what it opens is a window.
+cocoa leaves the run record and report unchanged. It redirects stdout and
+stderr to a temporary file outside the experiment folder and ignores
+`COCOA_RETURN:` lines. If the viewer exits with a non-zero code while
+cocoa is open, cocoa displays an error with the end of the output.
 
 ## 7.8 `mail`
 
@@ -376,18 +299,13 @@ what it opens is a window.
 ./mail.py --run 41 --submission 5001 --report-dir report --attachment-dir runs/41/report/attachment --out runs/41/mail.txt
 ```
 
-**Optional**, as `visualize` is. It writes the mail that carries one run's
-report. A mail is only a way for a report to travel: a run that has no report
-has no mail, and a folder with no `[mail]` is never offered one.
+The optional mail script writes a plain-text message about an existing
+report. It receives the report arguments (§7.3), `--report-dir` and
+`--out`. The attachment directory may be absent. `COCOA_RUN_STATUS`
+identifies the job outcome.
 
-The script gets what `report` got (§7.3) and where the report is.
-`--report-dir` is the folder's report directory, where the run's
-`<run_id>.txt`, `<run_id>.html`, or both are. `--attachment-dir` is the run's
-attachment directory, which exists only when the report attached something.
-`COCOA_RUN_STATUS` is in its environment as it was in the report's (§7.3.1),
-so one script writes the mail of a failed run and of a completed one. cocoa
-reads nothing the script prints. It reads the file `--out` names, which the
-script writes:
+cocoa removes the previous output file before invoking the script and
+reads the message from `--out`. Script output on stdout is ignored.
 
 ```
 Subject: solver-gpu run 41: PASS, residual 2.1e-07
@@ -396,45 +314,44 @@ Mesh fine, 256 nodes, 14 minutes.
 Every stage passed.
 ```
 
-The first line is `Subject: ` and the subject. The second line is empty. The
-rest is the body, in plain text; there is no HTML mail. The mail is that text
-and nothing more: cocoa attaches no file to it, not the report and not its
-attachments. cocoa removes the file before the script runs. A script that exits non-zero, that writes no
-file, or that writes one without a subject or without a body, has failed.
+The first line must contain `Subject: ` followed by a subject. A blank
+line separates it from the plain-text body. cocoa sends no attachments.
+A non-zero exit, missing file, empty subject or empty body causes a failure.
 
-The script decides what the mail says, and nothing else. Who sends it and who
-receives it are the person's, and are not in the folder: cocoa keeps the mail
-account, and each experiment's recipients, in its own settings. A folder that is
-copied or moved takes neither with it. One mail goes to all of an
-experiment's recipients together.
+The Human configures the sending
+account and recipients in cocoa. These settings remain outside the experiment
+folder. All configured recipients receive the same message.
 
-**When it is sent.** Each run has a mail switch. It is off unless the person
-who starts the run turns it on at the start. On the run's page, a person can
-turn it on or off until the run has a report.
+**Automatic email**
 
-- With the switch on, cocoa sends the mail once, when the report the run
-  gives without being asked lands: a completed run's, or a failed run's
-  (§7.3.1). The mail is for a person who is away: a run that finishes without
-  help brings them its result.
-- A regenerate (§7.3.2) turns the switch off. Whoever asked for it is there
-  to read the report, so nothing is sent for it, and also not when it gives
-  the run its first report after the report script failed. The person may
-  turn the switch on again while the run still has no report.
-- A person may send the mail by hand, any number of times, for any run that
-  has a report on disk, except while that report is being generated again.
-  The switch plays no part there, and a send by hand does not change it.
+The switch defaults to off. The Human can enable it at launch or change
+it before a report is available. The Agent may enable it at launch only
+when the Human requests email delivery (§43.4).
 
-Every send runs the script again, so the mail says what the report says now.
+When enabled, cocoa sends one message after successful automatic report
+generation for a completed or failed job (§7.3.1). Regeneration disables
+automatic email even when it produces the first successful report.
+The Human can re-enable the switch while a report is still unavailable.
 
-**The outcome** is recorded on the run, beside its status and never on it:
+**Explicit delivery**
+
+The Human can send an existing report from the run page. The Agent can
+send it only at the Human's explicit request. Each send runs the script
+again and leaves the automatic email switch unchanged. Sending requires
+an available report with no generation in progress.
+
+**Delivery record**
 
 ```json
-"mail": { "on": true, "sent": { "at": "2026-08-19T17:20:01.123+02:00", "to": ["ada@example.org"] } }
+{
+  "mail": {
+    "on": true,
+    "sent": { "at": "2026-08-19T17:20:01.123+02:00", "to": ["ada@example.org"] }
+  }
+}
 ```
 
-`sent` is the last mail that went out. A send that fails — the script, a
-missing account, no recipients, the mail service's refusal — puts `error`,
-the reason as one string, beside `on`. An earlier `sent` stays, and the next
-send that works removes `error`. A failure is said once as a notice. A mail that has
-had an outcome, good or bad, is not sent again unless a person asks. The
-run's status, its report and its lock are untouched either way.
+`sent` records the most recent successful delivery. A failed send stores
+the reason in `error` and preserves any earlier `sent` value. The next
+successful delivery clears `error`. cocoa reports each failure once and
+does not retry automatically. The status, report and lock remain unchanged.

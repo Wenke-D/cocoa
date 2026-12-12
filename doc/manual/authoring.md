@@ -1,63 +1,104 @@
 # Writing a job or a campaign
 
-This is the guide for authoring an experiment folder — everything needed to
-build one that cocoa can find, start, watch and report, with nothing else
-required reading. The normative contract, with every edge case and the
-reasoning behind it, is [the convention](../spec/convention/README.md); section references
-below (§) point into it. Where this guide and that document disagree, that
-document wins.
+This guide covers the files that define an experiment. The same requirements
+apply whether the **Human** or the **Agent** writes them. The Human decides
+what the experiment should test.
 
-cocoa manages two kinds of experiment:
+| Task | Sections |
+|---|---|
+| Decide whether to create a job or campaign | [Scope and reuse](#choosing-the-scope) |
+| Define a job | [Folder](#1-the-folder), [manifest](#2-a-jobs-manifest), [parameters](#3-parameters), [template](#4-the-template) and [scripts](#5-the-job-scripts) |
+| Define a campaign | [Campaign manifest and scripts](#6-a-campaigns-manifest-and-scripts) |
+| Check runtime behavior | [Environment, timeouts and records](#7-environment-timeouts-and-records) |
+| Follow reporting and library conventions | [Report content](#8-what-a-report-should-say) and [library organization](#9-keeping-a-library-of-experiments) |
 
-- A **job** is an independently launchable experiment. One start = one run =
-  one submission to whatever runs it (a cluster, a queue, a local process).
-- A **campaign** is a fan-out launcher: its plan turns the campaign's parameters
-  into instances of jobs *that are in the same open folder*. A campaign never
-  defines, contains, or owns jobs.
+The scope guidelines, parameter choices and sections 8 and 9 describe
+the Human's preferences. The [convention](../spec/convention/README.md)
+defines the full contract and takes precedence if the documents differ.
+References marked § point to that specification.
 
-An experiment is a folder. You open a directory in cocoa, and cocoa finds every
-folder with a `cocoa.toml` in it, up to two levels below that directory (§5.1).
-It invokes the scripts that the manifest declares. It stores its own
-records inside the folder — copy the folder and the history comes along.
+## Choosing the scope
+
+The Agent keeps each job or campaign focused on one question. A library
+can contain many small experiments. Separate folders let the Human retire
+one line of work while keeping other experiments and their histories intact.
+
+The Agent gives each experiment a specific `name` and writes a `description`
+that states what the job measures or what the campaign compares. Although
+the manifest format makes the description optional, the Agent supplies it
+for every new experiment. Names such as `benchmark` or `test-v2` give the
+Human too little information to distinguish experiments in the Explorer.
+
+### When to reuse an experiment
+
+| Situation | Preferred action |
+|---|---|
+| The question stays the same and existing parameters cover the requested values. | The Agent reuses the experiment. |
+| The Human's reason for running it changes, but the same description still accurately describes the work. | The Agent keeps the existing definition. The Human can decide separately whether to clear old runs. |
+| The new work changes the purpose or requires a materially different description. | The Agent creates a new job or campaign, even if much of the implementation is identical. |
+| The change corrects a script, improves a report or clarifies wording without changing the question. | The Agent edits the existing definition. |
+
+For example, if a job already accepts a mesh and the new mesh is a valid
+choice for the same measurement, the Agent can reuse the job. If the mesh
+is fixed and the Human switches to a different mesh, the Agent normally
+creates a new job. Adding a mesh selector solely to combine the two cases
+would widen the scope of the original job.
+
+The Agent may copy the manifest, template and scripts into a new folder.
+The new experiment starts with an empty history. The Agent leaves the
+original folder intact and excludes `runs/` and `report/` from the copy.
+
+### When to create a campaign
+
+The Agent creates a campaign for a comparison across multiple runs. The
+plan can call one job with different values or several different jobs.
+The campaign description should identify the alternatives and the metric
+that the aggregate report will compare. Unrelated requests can run as
+separate jobs even when the Human wants them started together.
+
+An existing job can serve multiple campaigns when its parameters and report
+already support the comparison. If reuse requires a campaign-specific mode
+or a different validation rule, the Agent prefers a separate job. The
+Human may also need to retire the jobs independently. Removing a shared
+job can break [historical campaign references](../spec/convention/09-status.md#92-members-that-cannot-be-resolved).
 
 ## 1. The folder
 
-```
-<entity folder>/
-  cocoa.toml              # the manifest: the interface to cocoa
-  job.sbatch.tmpl        # jobs: the template (the middle name is yours)
-  check.sh  deploy.sh  launch.sh  poll.py  report.py  cancel.sh
-  mail.py                # optional: the mail that carries a report
-  runs/                  # maintained by cocoa: this folder's history
-    <run_id>/
-      run.json           # record: arguments, submission id, status history
-      job.sbatch         # the rendered template (jobs)
-      members.json       # the fan-out (campaigns)
-      mail.txt           # the mail, when the folder has a mail script
-      report/attachment/ # the report's attachments, when it brings any
-  report/                # report output, at the folder root
-    <run_id>.txt         # the quick answer   } at least one,
-    <run_id>.html        # the long read      } or both (§11)
+cocoa scans the workspace root and two directory levels below it for
+`cocoa.toml`. Each manifest defines one experiment. The scan stops at that
+folder, so jobs and campaigns must be in separate folders (§5.1).
+
+```text
+experiments/
+  fine-mesh-solver-timing/
+    cocoa.toml
+    job.sbatch.tmpl
+    check.sh  deploy.sh  launch.sh  poll.py  report.py  cancel.sh
+    visualize.py  mail.py       # optional
+  fine-mesh-timing-256-vs-512-nodes/
+    cocoa.toml
+    plan.sh  report.py
+    visualize.py  mail.py       # optional
 ```
 
-cocoa creates and maintains only `runs/` and `report/` (§12); it never edits a
-script, a template, or a report. cocoa reads `cocoa.toml` again on
-every refresh, so an edit takes effect within a few seconds. So does a new
-experiment folder. cocoa does not look for more experiments inside an
-experiment folder.
+cocoa detects new experiments and reloads manifests on refresh. If a
+manifest fails validation, cocoa displays the error beside the folder.
+Correcting the manifest preserves the run history.
 
-**Scripts must be runnable without guessing.** Either the file is executable
-and carries a shebang (`command = "./poll.py"`), or the manifest names the
-interpreter (`command = "python3 poll.py"`). There is no
-extension-to-executor table and no shell: `command` is split into an argv
-list lexically, nothing expands.
+Each `command` must specify an executable script with a shebang, such as
+`./poll.py`, or an interpreter and script, such as `python3 poll.py`.
+cocoa splits the command into arguments without shell expansion.
 
 ## 2. A job's manifest
 
+A job requires a template and six scripts. The example below also declares
+the optional `visualize` and `mail` scripts. Experiment names must be
+unique within a workspace.
+
 ```toml
 kind        = "job"
-name        = "solver-gpu"          # platform-wide unique
-description = "GPU solver sweep"    # optional, shown on the overview page
+name        = "fine-mesh-solver-timing"
+description = "Measure solver wall time on the fine mesh at a given node count."
 
 [check]
 command     = "./check.sh"
@@ -69,18 +110,13 @@ command     = "./deploy.sh"
 template    = "job.sbatch.tmpl"     # rendered by cocoa before launch
 
 [[render.params]]
-name        = "size"
+name        = "nodes"
 type        = "string"
 description = "Nodes to request"
 
 [launch]
 command     = "./launch.sh"
-
-[[launch.params]]
-name        = "gpu"
-type        = "enum"
-values      = ["0", "1"]
-description = "Which GPU to pin to"
+params      = []
 
 [poll]
 command     = "./poll.py"
@@ -98,378 +134,434 @@ command     = "./visualize.py"
 command     = "./mail.py"
 ```
 
-All six scripts are **required**; `visualize` and `mail` are the two optional scripts. A run whose status can never update is a
-dead end in a monitoring tool, and a run that cannot be stopped is worse — a
-folder that truly has nothing to cancel still declares a `cancel` script,
-even one that only exits 0. Likewise a folder with nothing to deploy declares
-a `check` that always answers `CURRENT` and a `deploy` that exits 0.
-
-A manifest either loads or it does not (§4). A broken one leaves the folder
-visible in cocoa, carrying the error, until it is fixed in place.
+The `check`, `deploy` and `cancel` entries are required even when the job
+has no work for them. If deployment is unnecessary, `check` returns
+`CURRENT` and `deploy` exits with code 0. If there is nothing to cancel,
+`cancel` can exit with code 0.
 
 ## 3. Parameters
 
-Parameters come in two sets with one meaning each: `[render].params` are
-substituted into the template (they shape the artifact), `[launch].params`
-are passed to the launch script (they shape the submission). A name may not
-appear in both. Every declared parameter must be given a value at every
-start — there are no defaults, no optional parameters, and no memory of what
-was typed last time (§2.1).
+**Authoring preference.** The Agent exposes only the high-level choices
+that the Human or a campaign plan needs to vary for the current experiment.
+Fixed settings stay in the configuration, template or script. Neither a job
+nor a campaign needs a parameter solely for possible future reuse.
 
-Each parameter declares a **shape** (§2.2):
+In the timing example, the job accepts a node count. The mesh, solver
+settings and GPU assignment are fixed. The campaign in section 6 specifies
+both node counts in its plan, so its launch form needs no parameters.
+
+| Declaration | How cocoa uses the value |
+|---|---|
+| `[[render.params]]` | Substitutes the value into the job template. |
+| `[[launch.params]]` | Passes the value to the job's launch script. |
+| `[[plan.params]]` | Passes the value to the campaign's plan script. |
+
+Each applicable section must declare `params`. An empty parameter list
+uses `params = []` inside that section. A job cannot reuse a parameter name
+across `render` and `launch`. Every declared parameter requires a value
+at each start. There are no defaults (§2.1).
+
+Each parameter requires a unique `name`, a `type` and a non-blank
+`description`. The launch form displays the description below the field.
+An enum also requires a non-empty list of distinct `values`. Other types
+cannot declare `values`.
+
+| Type | `list` | Accepted value |
+|---|---|---|
+| `string` | omitted or `false` | One non-blank string |
+| `enum` | omitted or `false` | One of the declared strings, case-sensitive |
+| `string` | `true` | One or more distinct non-blank strings |
+| `enum` | `true` | One or more distinct entries from `values` |
+
+A yes/no parameter uses an enum such as `["true", "false"]`. An enum can
+also include a value such as `"none"` when the experiment allows that choice.
+
+### List example
+
+This separate example declares a list of launch options.
 
 ```toml
 [[launch.params]]
-name        = "backends"            # required; unique within the folder
-type        = "enum"                # required: "string" or "enum"
-values      = ["cuda", "hip"]       # enum only, and required there
-list        = true                  # optional: the value is one or more
-description = "Backends to build, one build each"   # required
+name        = "backends"
+type        = "enum"
+values      = ["cuda", "hip"]
+list        = true
+description = "Backends to build, one build per backend"
 ```
 
-| `type`   | `list`  | A value is…                                  |
-|----------|---------|----------------------------------------------|
-| `string` | —       | one non-blank string                         |
-| `enum`   | —       | one of `values`, exactly (case matters)      |
-| `string` | `true`  | one or more non-blank strings, none repeated |
-| `enum`   | `true`  | one or more of `values`, none repeated       |
-
-There is no boolean type: a yes/no parameter is an enum of two values —
-`["true", "false"]`, or whatever words fit — and its value is the word. A
-list is never empty; a parameter that may legitimately be absent declares an
-enum with a value that says so. `description` is required: the start form
-shows it under the field.
-
-**How values reach a script**: always as `--name value` pairs, never
-positionally, never bare. A list repeats the pair — `--tags a --tags b` — so
-an argv loop that reads pairs never slips. In JSON (records, plan instances,
-agent requests) a value is a string or an array of strings; booleans,
-numbers and nulls are refused, never coerced.
+The JSON value `["cuda", "hip"]` becomes `--backends cuda --backends hip`.
+cocoa passes each name and value as separate arguments. Records, campaign
+plans and Agent requests use JSON strings or arrays of strings. cocoa
+rejects numbers, booleans and null values (§2.2).
 
 ## 4. The template
 
-`[render].template` is a single self-contained [nunjucks](https://mozilla.github.io/nunjucks/)
-file, rendered into `runs/<run_id>/` with the render params before launch:
+The job in section 2 uses this [Nunjucks](https://mozilla.github.io/nunjucks/)
+template, saved as `job.sbatch.tmpl`.
 
 ```
-#SBATCH --nodes={{ size }}
-{% for b in backends %}--{{ b }} {% endfor %}
-{% if profile == "true" %}--profile{% endif %}
+#!/bin/sh
+#SBATCH --nodes={{ nodes }}
+./solver
 ```
 
-Rules that are checked when the manifest loads (§6.1):
+For run 41, cocoa renders the file as `runs/41/job.sbatch` before launch.
+The output filename keeps the template name with the final `.tmpl` removed.
 
-- The template's variables and `[render].params` must match **exactly** —
-  an undefined variable is an error, and a declared param the template never
-  uses is equally an error.
-- `{% include %}`, `{% extends %}` and `{% import %}` are rejected; loops,
-  conditionals, filters and `{% set %}` are fine.
-- `run_id` is not available, nor any other cocoa-supplied value. A run has no
-  need to name itself: launch returns the submission id, and that is the
-  identity from then on.
+- The template must use every declared render parameter. Any undeclared
+  input causes validation to fail. cocoa supplies no implicit `run_id`.
+- The template must be self-contained. cocoa rejects `include`, `extends`
+  and imports. Loops, conditionals, filters and `set` are supported.
+- A render list is an array. A template can iterate over a declared list
+  with `{% for b in backends %}...{% endfor %}`.
+- A yes/no enum is a string. For a render parameter named `profile`, the
+  condition `{% if profile == "true" %}` tests its value explicitly.
+  The string `"false"` is also truthy.
 
-A list value is an array in the template; a yes/no enum's value is a
-**string**, and a non-empty string is always truthy — so branch on the word,
-`{% if profile == "true" %}`, never the bare name.
+cocoa checks the template when loading the manifest and again before
+rendering (§6.1).
 
 ## 5. The job scripts
 
-Every script runs with **cwd = the folder**, gets only what this contract
-names, has stdout/stderr captured, and can be killed from the UI. Exit 0
-means the script did its job; non-zero (or a timeout) is a script failure,
-reported with the captured output — it never marks a run finished. Lines
-beginning with `COCOA_RETURN: ` are the answer; everything else is free
-logging (§6).
+cocoa runs each script in the experiment folder and appends the arguments
+shown below to its manifest command. The sample commands illustrate the
+calls cocoa makes. The Agent always invokes these operations through cocoa.
 
-**`check`** — `./check.sh`, no arguments, before **every** start (§7.5). Is
-what the runs use — the executable, its configuration, any auxiliary material
-— in place where they expect it? One line:
+Only stdout lines starting with `COCOA_RETURN: ` supply return values.
+Other output can contain diagnostics. Except for `visualize`, cocoa captures
+stdout and stderr and checks the exit code and timeout. A successful script
+must exit with code 0 and produce the required output (§6).
+
+### `check`
+
+cocoa runs `./check.sh` without arguments before every job start.
+The script checks the executable, configuration and supporting files.
+It must print exactly one return line (§7.5).
+
+| Result | Condition | cocoa action |
+|---|---|---|
+| `CURRENT` | All required files are ready. | Start the launch script. |
+| `STALE` | Deployment is necessary and safe for active runs. | Run `deploy` before launch. |
+| `CONFLICT` | Deployment could disrupt active runs. | Reject the start without creating a run. |
+
+Example responses for three different checks follow.
 
 ```
 COCOA_RETURN: CURRENT
-COCOA_RETURN: STALE The config file solver.cfg has changed since the last deploy.
+COCOA_RETURN: STALE solver.cfg has changed since the last deployment.
 COCOA_RETURN: CONFLICT The solver binary is in use by run 38.
 ```
 
-Write the reason after `STALE` or `CONFLICT` as **one full sentence saying
-why**, for a person who reads it on its own: the run page shows it as the *why*
-of the run's deploy, and a refused start quotes it. `Nothing has been deployed
-yet.` reads well there; `nothing deployed yet`, next to `Deployed 10:32`, reads
-as if the deploy did nothing.
+For `STALE` and `CONFLICT`, the reason should be a complete sentence.
+cocoa displays it independently on the run page or in the rejection
+message. For example, `Nothing has been deployed yet.` explains why an
+initial deployment was necessary.
 
-`CURRENT` launches at once. `STALE` means it must be put in place and nothing
-running is harmed by that — say, a new config file: cocoa runs `deploy`, then
-launches. `CONFLICT` means it must be put in place but doing it now would race
-with work in progress — say, replacing a binary that a running run is
-executing: the start is refused with the reason, and nothing is recorded.
-Which change is which is your script's call; read `runs/*/run.json` to see
-what is still active. A check that fails, prints no line, or a word other than
-these three refuses the start too.
+A failed check, an invalid result or the wrong number of return lines
+prevents the start. Concurrent starts of the same job wait for the current
+check or deployment to finish, then check again.
 
-cocoa checks one job for one start at a time, so a second start waits for the
-first one's deploy and then checks again — two deploys never overlap. A campaign
-checks each job it calls once, before dispatching anything, and any refusal
-refuses the whole campaign.
+### `deploy`
 
-**`deploy`** — `./deploy.sh`, no arguments, when the check said `STALE`
-(§7.6). Builds and copies whatever the check found stale to where the runs
-expect it, and exits 0 when it is done; it prints nothing to cocoa. The run
-shows `DEPLOYING` meanwhile, and launches once the deploy exits 0. A deploy
-that fails moves every run waiting on it to `ERROR` with its output — none of
-them was submitted.
+After `STALE`, cocoa runs `./deploy.sh` without arguments. The script builds
+or copies the required files and exits with code 0 when they are ready.
+It requires no return line (§7.6).
 
-Two habits make the pair work well:
+Runs waiting for deployment have status `DEPLOYING`. A successful deployment
+starts their launch scripts without another check. A failed deployment
+moves all waiting runs to `ERROR` before submission.
 
-- **A check remembers what was deployed.** It runs before every start, so it
-  must be quick and must not deploy anything itself. Have `deploy` leave a
-  record of what it put in place — a hash of the inputs, an image tag, a
-  commit — and have `check` compare that record with what is there now.
-  Without it, every start either redeploys or guesses.
-- **Building stays out of the experiment.** The folder describes runs. What
-  builds the executable or the image is its own project; `deploy` may call
-  that project's build and then copy the result where the runs expect it, but
-  the build itself does not live in the experiment.
+**Recommended practice**
 
-**`launch`** — `./launch.sh --script runs/41/job.sbatch --run 41 --gpu 1`.
-Submits however it likes and prints the identifier cocoa will track:
+- `deploy` records the deployed version, such as an input hash, image tag
+  or commit ID. `check` compares that record with the requested inputs.
+- `check` should run quickly and must never deploy files. It can read
+  `runs/*/run.json` to identify active runs before replacing a shared file.
+- The software project maintains its own build process. `deploy` can invoke
+  that build and copy the result to the execution environment.
+
+### `launch`
+
+```text
+./launch.sh --script runs/41/job.sbatch --run 41
+```
+
+The launch script submits the rendered file and prints the submission ID
+as a single token without whitespace (§7.1).
 
 ```
 COCOA_RETURN: 5001
 ```
 
-One token, no whitespace; the last such line wins. The submission id is
-opaque to cocoa and is handed back to `poll`, `report` and `cancel` for the
-rest of the run's life. Exit 0 without a return line is a failed launch:
-nothing is recorded (§7.1).
+cocoa reads the last return line and passes the ID to `poll`, `report`
+and `cancel`. In this example, `41` identifies the run within cocoa and
+`5001` identifies the submission to the scheduler.
 
-**`poll`** — `./poll.py --submission 5001`, called per active run on a
-timer. Prints one line:
+If the initial command cannot start, cocoa rejects the request and drops
+the reserved record. Once cocoa accepts a start, a launch failure leaves
+an `ERROR` record. A timeout or invalid submission ID can occur even if
+the scheduler accepted the work.
+
+### `poll`
+
+cocoa calls `./poll.py --submission 5001` periodically for each active run
+with a submission ID. Each invocation prints exactly one
+status line (§7.2). Examples from separate invocations follow.
 
 ```
 COCOA_RETURN: RUNNING
-COCOA_RETURN: FAILED node fell over
-COCOA_RETURN: UNREACHABLE squeue timed out
+COCOA_RETURN: FAILED The compute node failed.
+COCOA_RETURN: UNREACHABLE The scheduler query timed out.
 ```
 
-The words cocoa accepts: `PENDING`, `RUNNING`, `COMPLETED`, `FAILED`,
-`CANCELLED`, and `UNREACHABLE` (§9). `COMPLETED` means the work finished and
-the report has not been taken yet — cocoa then runs `report` by itself. So
-does `FAILED`; only `CANCELLED` ends a run without one.
-`FAILED` and `UNREACHABLE` may carry a reason after the word. `UNREACHABLE`
-is for "I cannot see the cluster right now": cocoa keeps polling, shows the
-last known status, and the next good answer replaces it (§10).
+Valid statuses are `PENDING`, `RUNNING`, `COMPLETED`, `FAILED`, `CANCELLED`
+and `UNREACHABLE`. A reason should follow `FAILED` or `UNREACHABLE`.
+If the scheduler is unavailable, the script returns `UNREACHABLE` and
+exits with code 0. cocoa continues polling and displays the last known
+status until a query succeeds (§10).
 
-**`report`** — `./report.py --run 41 --submission 5001 --attachment-dir
-runs/41/report/attachment`. Writes `report/41.txt`, `report/41.html`, or both,
-and prints nothing to cocoa. Which to write is *Text, HTML, or both*, below. A
-report script that exits 0 without producing either file is a failure.
+### `report`
 
-Anything else the report brings — plots, CSV tables, a copy of the solver's
-output directory — goes in the `--attachment-dir` directory, which cocoa
-creates empty before every run of the script and removes again if nothing
-was put there. The run's page then has an `Attachments` button that opens it
-in the file manager. Attaching is optional; a script that ignores the
-argument still works.
+```text
+./report.py --run 41 --submission 5001 --attachment-dir runs/41/report/attachment
+```
 
-It runs when the poll says `COMPLETED` **and** when it says `FAILED`, with the
-same arguments; `COCOA_RUN_STATUS` in its environment says which (§7.3).
-A failed run is where a report earns its keep — which stage broke, the
-residuals, the tail of the solver log — so write for it (*What a report should
-say*, below, has a shape that works):
+The script writes `report/41.txt`, `report/41.html` or both. It requires no
+return line. The [report guidelines](#8-what-a-report-should-say) describe
+the content of each format.
+
+| Job outcome | Report behavior |
+|---|---|
+| `COMPLETED` | cocoa sets `ANALYZING` during generation. Success changes the status to `SUCCEEDED`. A report failure changes it to `ERROR`. |
+| `FAILED` | cocoa generates a diagnostic report. The run stays `FAILED` even if generation fails. cocoa records the report error separately. |
+| `CANCELLED` | cocoa skips report generation. |
+
+The script receives the same arguments for completed and failed runs.
+The environment variable `COCOA_RUN_STATUS` distinguishes the two (§7.3).
 
 ```python
+import os
+
 if os.environ.get("COCOA_RUN_STATUS") == "FAILED":
-    ...  # say where it broke
+    ...  # Include the failing stage and relevant log excerpts.
 ```
 
-A script that ignores the variable still works; it just reports a failed run
-as it would a finished one. Whatever the report does, a `FAILED` run stays
-`FAILED`: a report that fails there is recorded beside the run and shown as
-the report's error, never as cocoa's `ERROR` (§7.3.1). Re-running the report
-by hand — `Regenerate` on the run's page, or the agent socket — runs the
-script again and overwrites it, for a failed run as for a completed one: the
-way to regenerate old reports after changing the script (§7.3.2). For a
-whole sweep, a campaign run's `Regenerate` menu has `Members, then
-campaign…`, which re-runs every member's report and then the campaign's
-(§8.3).
+The script can save plots, CSV files or solver output under
+`--attachment-dir`. cocoa creates an empty directory before each invocation
+and removes it if it remains empty. **Attachments** opens the directory
+in the system file manager.
 
-**`cancel`** — `./cancel.sh --submission 5001`. Tells the scheduler to stop
-the run; the next poll reports what actually happened. Cancel requests the
-stop, poll confirms it.
+The Human can select **Regenerate** in the workbench. The Agent can
+[request regeneration over the socket](agents.md#regenerate-or-lock-a-report).
+After exit 0, cocoa checks that at least one report file exists. The script
+should overwrite each format it produces because old files can remain
+after regeneration (§11).
 
-**`visualize`** (optional) — `./visualize.py --run 41 --report-dir report
---attachment-dir runs/41/report/attachment`. Opens a viewer on a reported
-run: a plotting window, ParaView on the attachments, the HTML report in a
-browser. cocoa never runs it by itself; the run's page gets a `Visualize`
-button once the run has a report, and pressing it starts the script and lets
-it go — no timeout, nothing recorded, and closing cocoa leaves the viewer
-open (§7.7). Print freely; only a non-zero exit is shown, as an error with
-the end of the output. The attachment directory is absent when the report
-attached nothing, so check before reading it.
+### `cancel`
 
-**`mail`** (optional) — `./mail.py --run 41 --submission 5001 --report-dir
-report --attachment-dir runs/41/report/attachment --out runs/41/mail.txt`.
-Writes the mail that carries the run's report, into the file `--out` names
-(§7.8):
+`./cancel.sh --submission 5001` requests cancellation from the scheduler.
+Exit 0 indicates that the request succeeded. A later poll establishes
+whether the run was cancelled or finished before cancellation took effect.
 
-```
-Subject: solver-gpu run 41: PASS, residual 2.1e-07
+### `visualize` (optional)
 
-Mesh fine, 256 nodes, 14 minutes.
-Every stage passed.
+```text
+./visualize.py --run 41 --report-dir report --attachment-dir runs/41/report/attachment
 ```
 
-The first line is `Subject: ` and the subject, the second line is empty, and
-the rest is the body. The body is plain text only. Read the report from
-`--report-dir` (`<run>.txt`, `<run>.html`, or both) and say what a person
-needs without opening cocoa: the verdict in the subject, the numbers in the
-body. `COCOA_RUN_STATUS` is `FAILED` for a failed run, as for `report`.
+The Human selects **Visualize** on a run with a report to open an external
+viewer. The viewer runs independently and can remain open after cocoa
+closes. cocoa records no run event and displays the last part of the output
+on a non-zero exit. The script must handle a missing attachment directory
+when the report has no attachments (§7.7).
 
-A folder with this script gets a `Mail the report` switch on its launch page
-and a `Mail` row on each run's page. With the switch on, cocoa sends the mail
-once, when the run finishes and reports without help. A run with no report
-has no mail, and a `Regenerate` turns the switch off: the person who asked
-is there to read the report. From then on a person sends the mail from the
-run's page. The script does not choose
-the recipients or the sender: the person sets the Resend account in cocoa's
-Settings, and the recipients in the experiment's settings, and neither is
-stored in the folder.
+### `mail` (optional)
+
+```text
+./mail.py --run 41 --submission 5001 --report-dir report --attachment-dir runs/41/report/attachment --out runs/41/mail.txt
+```
+
+The script reads the report from `--report-dir` and writes the message to
+`--out`. The first line must start with `Subject: `. A blank line separates
+the subject from the plain-text body (§7.8).
+
+```
+Subject: fine-mesh-solver-timing run 41 completed in 14 minutes
+
+256 nodes, wall time 840 s.
+```
+
+The subject should include the result and the body should include the key
+measurements. The job's mail script receives `COCOA_RUN_STATUS` just like
+its report script. The Human configures the Resend account in Settings
+and the recipients in the experiment settings. Neither is stored in the
+experiment folder.
+
+When **Mail the report** is enabled, cocoa sends one message after successful
+automatic report generation. Regeneration disables automatic email. The
+[Agent guide](agents.md#send-a-report-by-email) describes the permissions
+for sending email.
 
 ## 6. A campaign's manifest and scripts
 
+A campaign requires `plan` and `report`. It can also declare `mail` and
+`visualize`. Its member jobs provide the templates, deployment checks,
+launch, polling and cancellation (§3).
+
 ```toml
 kind        = "campaign"
-name        = "nightly-benchmark"
-description = "Mesh sweep across the GPU solver"
+name        = "fine-mesh-timing-256-vs-512-nodes"
+description = "Compare solver wall time on the fine mesh at 256 and 512 nodes."
 
 [plan]
 command     = "./plan.sh"
-
-[[plan.params]]
-name        = "mesh"
-type        = "enum"
-values      = ["coarse", "fine"]
-description = "Which mesh family to sweep"
+params      = []
 
 [report]
 command     = "./report.py"
 ```
 
-A campaign has no template, no launch, no poll, no cancel, no check and no
-deploy of its own: it launches through its member jobs — each checked, and
-deployed if stale, as at a job's own start — its status is derived from
-theirs, and it is cancelled by cancelling them (§3, §7.5, §9.1).
+### `plan`
 
-**`plan`** — `./plan.sh --mesh fine`. Prints one JSON object per instance to
-launch:
+cocoa passes any declared campaign parameters to the plan script as
+`--name value` pairs. The plan receives no run ID. In this fixed comparison,
+cocoa calls `./plan.sh` without arguments. The script prints one JSON object
+per call to the job from section 2.
 
 ```
-COCOA_RETURN: {"job": "solver-gpu", "params": {"size": "256", "gpu": "0", "backends": ["cuda"]}}
-COCOA_RETURN: {"job": "solver-gpu", "params": {"size": "512", "gpu": "1", "backends": ["cuda", "hip"]}}
+COCOA_RETURN: {"job": "fine-mesh-solver-timing", "params": {"nodes": "256"}}
+COCOA_RETURN: {"job": "fine-mesh-solver-timing", "params": {"nodes": "512"}}
 ```
 
-`job` names a job in the same open folder (§5.2); `params` supplies exactly that job's
-parameters — render and launch together, no extras, none missing, each value
-of its declared shape (string, or array of strings for a list). Every
-instance is validated before anything is submitted, and every fault is named
-at once (§8.1). A plan that produces no instances fails the start. `plan`
-takes no run id, which is what lets it double as the dry run cocoa shows
-before dispatching.
+Each `job` must name a job in the same workspace. The `params` object must
+contain exactly that job's render and launch parameters, with the types
+declared in its manifest (§8.1).
 
-**`report`** — `./report.py --run 7 --members runs/7/members.json
---attachment-dir runs/7/report/attachment`. The members file lists every
-dispatched run — its job, arguments, submission id, where that job's report
-landed, and its attachment directory when it has one — so the campaign's
-report can aggregate them. A member's `report` is its `.txt`, or its `.html`
-when that is all it wrote, so check the extension before parsing it. Output
-rules are the job report's: `report/7.txt`, `report/7.html`, or both;
-attachments optional.
+1. cocoa validates all calls and reports invalid calls together. An empty
+   or invalid plan prevents dispatch.
+2. cocoa checks each distinct job once. If any check fails or returns
+   `CONFLICT`, cocoa rejects the whole campaign.
+3. cocoa dispatches the calls without a separate confirmation. All calls
+   to the same stale job share one deployment. A failure during dispatch
+   does not stop the other calls.
 
-**`mail`** (optional) — as a job's, with `--members runs/7/members.json` in
-place of `--submission`, for the campaign's own report (§8.6). The member
-runs are not mailed by the campaign's switch.
+cocoa derives the campaign status from the current member runs and the
+campaign report (§9.1). Cancelling the campaign requests cancellation
+of eligible members.
 
-**`visualize`** (optional) — as a job's, with `--run 7`, once the campaign's
-report has landed. `runs/7/members.json` is still there to find every
-member's report and attachments.
+### Campaign `report`
 
-## 7. What to count on, and what not to
+```text
+./report.py --run 7 --members runs/7/members.json --attachment-dir runs/7/report/attachment
+```
 
-- Values arrive exactly as given — separate argv elements, no shell, no
-  expansion, no re-quoting.
-- Scripts inherit the environment cocoa was started with. cocoa adds one
-  variable, `COCOA_RUN_STATUS` (`COMPLETED` or `FAILED`), and only for a
-  job's `report` (§6).
-- Records in `runs/` are readable JSON and safe to read from scripts; they
-  are written atomically. Never write them.
-- Timeouts (defaults): check, launch, poll, cancel 60 s; plan 120 s; deploy,
-  report 600 s; mail 60 s; visualize none — a person closes it.
-- A run cocoa deletes takes `runs/<id>/` (its attachments included) and
-  `report/<id>.*` with it — for a
-  campaign run, its dispatched runs too (§12.1); run ids otherwise never repeat.
-- Nothing else in the folder is cocoa's business: keep source, data and
-  scratch wherever suits the scripts.
+cocoa generates the campaign report only when every call succeeds.
+`members.json` lists each call's current run, job, parameters, submission
+ID and absolute paths to its report and attachments (§8.3).
+
+The `report` field points to the text file when present and otherwise to
+the HTML file. The script should check the extension before parsing.
+`attachments` is null when the member has no attachments.
+
+The campaign script writes `report/7.txt`, `report/7.html` or both.
+Attachments are optional. The Human can select **Members, then campaign…**
+from the **Regenerate** menu to update the member reports before aggregation.
+
+### Optional campaign scripts
+
+- `mail` receives `--members runs/7/members.json` in place of `--submission`.
+  The campaign email setting applies only to its aggregate report (§8.6).
+- `visualize` receives `--run`, `--report-dir` and `--attachment-dir` just
+  like a job viewer. The viewer can read `runs/7/members.json` for member
+  report and attachment paths (§8.4).
+
+## 7. Environment, timeouts and records
+
+Scripts inherit cocoa's environment. cocoa sets `COCOA_RUN_STATUS` to
+`COMPLETED` or `FAILED` for a job's `report` and `mail` scripts only (§6).
+
+| Scripts | Default timeout |
+|---|---|
+| `check`, `launch`, `poll`, `cancel`, `mail` | 60 seconds |
+| `plan` | 120 seconds |
+| `deploy`, `report` | 600 seconds |
+| `visualize` | No timeout |
+
+### Files created during a run
+
+```text
+<experiment>/
+  runs/<id>/
+    run.json             # run record
+    job.sbatch           # rendered job template in this example
+    members.json         # campaign report inputs
+    mail.txt             # message generated by the mail script
+    report/attachment/   # optional report attachments
+  report/
+    <id>.txt             # plain-text report
+    <id>.html            # HTML report
+```
+
+cocoa writes records atomically. Scripts may read `run.json` but must never
+modify it. The Agent treats `runs/` and `report/` as read-only. Report and
+mail scripts write their designated outputs when cocoa invokes them.
+
+Run IDs start at zero within each experiment. Deleting a run removes its
+run directory, attachments and both report formats. Deleting a campaign
+run also removes its member runs and earlier attempts. Deleting the newest
+run can free its ID for reuse (§12.1).
 
 ## 8. What a report should say
 
-A report is not the run's log. It answers what the experiment was run for,
-and it carries enough to understand a failure without logging into the
-machine the run ran on. What counts as the answer depends on the purpose,
-and a purpose can change: when an experiment is reused for something else,
-its report changes with it.
+A report should answer the question the Human set for the experiment.
+When a run fails, the report should include enough evidence to diagnose
+the failure without accessing the execution host.
 
-### Text, HTML, or both
+Reports omit fixed configuration lists in both text and HTML. For detailed
+execution settings, the Human or Agent can inspect the rendered submission
+script (for example, `runs/41/job.sbatch`) and the experiment logs. In the
+timing example, the comparison table needs the node count and wall time
+for each run.
 
-A report is `report/<run_id>.txt`, `report/<run_id>.html`, or both, and cocoa
-shows each for the reading it is meant for (convention §11.1):
+### Report formats
 
-- **Text is for a quick, short result.** cocoa shows it on the run's page as
-  it is, with nothing to open; past a dozen lines or so it scrolls inside its
-  box. Write it for a glance: the verdict and the number it rests on.
-- **HTML is for the long analysis** — tables, plots, the diagnosis, anything
-  that is read sitting down. The run's page has an `Open` button that shows
-  it in the app.
-- **Both**, and the text says whether the run passed its checks — `PASS`,
-  `FAIL`, and the line that decides it — while the HTML carries the reading
-  behind that.
+| Format | Recommended content |
+|---|---|
+| Plain text | The result and the measurements that support it. |
+| HTML | Detailed analysis, tables, plots and diagnostics. |
+| Both | A plain-text summary with the supporting analysis in HTML. |
 
-Text alone suits an experiment whose whole answer fits in a few lines; HTML
-alone, one that has nothing to say at a glance.
+cocoa displays plain text directly on the run page. About 12 lines fit
+before scrolling. **Open** displays the HTML report.
 
-### A shape that works
+### Recommended content
 
-A shape that serves most purposes, top to bottom — the verdict in the text,
-the rest in the HTML when there is an HTML:
+1. **Result.** The first line states the conclusion and the decisive
+   measurement. For a numerical check, an example is
+   `PASS  residual 2.1e-07 < tolerance 1e-06`.
+2. **Execution details.** The report identifies the run and submission
+   IDs and the inputs that distinguish the runs being compared.
+3. **Validation.** Each stage lists its outcome and the evidence for it.
+4. **Diagnostics.** For a failure, the report identifies the affected
+   stage and includes relevant log excerpts, error lines and scheduler
+   messages.
+5. **Warnings.** Each distinct warning appears once with its count.
 
-1. **Verdict** — the first line: the answer, and the number it rests on.
-2. **What ran** — the run and its submission id; where it ran and on what
-   resources; when; and the version of everything that ran — the executable,
-   its build, the image.
-3. **Checklist** — each stage of the run, `ok` or `FAIL`, with the detail
-   that says so.
-4. **Diagnosis** — only when something failed: what broke, the end of that
-   stage's log, the error lines, the scheduler's own output with its noise
-   removed. `COCOA_RUN_STATUS=FAILED` (§7.3.1) is when this matters most.
-5. **Warnings** — each once, with a count.
+Each experiment's report script defines its own validation criteria.
+Experiments can initially share a copy of the same script and adapt it
+independently. Shared utilities handle cluster access and data retrieval.
+The experiment's script retains responsibility for the verdict.
 
-Each experiment owns its report script, which decides the verdict and what
-to show. Two experiments with the same purpose may start from a copy of one
-script and are free to diverge. What they share — how to reach the cluster,
-how to read what a run left behind — lives in one shared folder beside them,
-and that shared code reads; it never decides what a report says.
-
-A campaign's report is one table that answers the campaign's question. It
-reads its members' reports (`members.json` lists where they are, §8.3) and
-never goes back to the cluster.
+A campaign report should summarize the comparison in one table. Its script
+reads member reports through `members.json` and must not query the cluster
+again.
 
 ## 9. Keeping a library of experiments
 
-- One folder with a `cocoa.toml` is one experiment. Its `description` says
-  what it is for, and its report answers that.
-- Keep an index of the folders — a table in the library's README — and add a
-  row with each new experiment.
-- An experiment folder is self-contained: its manifest, its template, its
-  report script (a campaign: its plan and its report script). Code several
-  experiments share sits in one place beside them.
-- `runs/` and `report/` belong to cocoa. Read them; never edit them by hand.
-
+- Each experiment folder contains its manifest, scripts and any job template.
+  The `description` states the purpose and the report addresses it.
+- The Human or Agent who adds an experiment also adds a row to the index
+  in the library's README.
+- Shared code belongs in a separate folder alongside the experiments.
+- The [example library](../../examples/README.md) includes local jobs
+  and a campaign for testing the interface.

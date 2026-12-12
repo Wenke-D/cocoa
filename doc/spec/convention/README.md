@@ -10,13 +10,12 @@ Three rules hold everywhere:
 
 1. **Scripts are invoked as argv, never through a shell.** Values the user
    typed are argv elements, never text spliced into a command line.
-2. **No defaults, and no prefill.** Every declared parameter must be supplied
-   at start, by hand, every time. cocoa remembers nothing about what you typed
-   last time — a value on screen is one a person put there.
-3. **cocoa never invents a cluster state.** `PENDING`, `RUNNING`, `COMPLETED`,
-   `FAILED`, `CANCELLED` and `UNREACHABLE` come from the poll script and from
-   nowhere else. The states cocoa sets itself describe cocoa's *own* pending
-   operations, never the experiment's (§9).
+2. **No parameter defaults.** Every declared parameter needs a value at
+   start. A fresh form is empty. A person can explicitly reuse a run's
+   values through `Refill` or `Start over`.
+3. **The poll script reports the scheduler's state.** cocoa also records
+   `UNREACHABLE` when polling fails (§10). It keeps the last known state
+   and continues polling.
 
 ## Contents
 

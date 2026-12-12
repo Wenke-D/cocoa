@@ -29,17 +29,17 @@ preceded by `DEPLOYING` when the start's check said `STALE` (§7.5).
 `FAILED` and `CANCELLED` end a run immediately: they skip `ANALYZING`. A
 `CANCELLED` run has no report. A `FAILED` run gets one, run beside its status
 rather than on it: the report has its own state in the record, and the run
-stays `FAILED` whatever the script does (§7.3.1). `ERROR` never has a report,
-whatever it came from (§11).
+stays `FAILED` whatever the script does (§7.3.1). A failed regeneration may
+leave older report files on disk (§11).
 
 \* The one healable exception: a run left at `ERROR` by a failed report script
 returns to the healthy path once the script is fixed — a successful manual
 report re-run moves it to `SUCCEEDED` (§7.3, §11).
 
-**Who owns what.** The cluster's words — `PENDING`, `RUNNING`, `COMPLETED`,
-`FAILED`, `CANCELLED`, `UNREACHABLE` — come from poll. cocoa sets `DEPLOYING`,
-`STARTING`, `ANALYZING`, `SUCCEEDED`, `CANCELLING` and `ERROR`, each describing an
-operation cocoa itself has in flight or a conclusion only cocoa can draw.
+**Who owns what.** The poll script reports `PENDING`, `RUNNING`,
+`COMPLETED`, `FAILED`, `CANCELLED` or `UNREACHABLE`. cocoa also records
+`UNREACHABLE` when polling fails (§10). It sets `DEPLOYING`, `STARTING`,
+`ANALYZING`, `SUCCEEDED`, `CANCELLING` and `ERROR` for its own operations.
 
 cocoa stops polling a run that reaches a terminal status, and a later poll line
 for it is ignored. `UNREACHABLE` is deliberately **not** terminal: polling

@@ -1,32 +1,44 @@
-# cocoa, for AI agents
+# cocoa instructions for the Agent
 
-You are working with a user who runs their experiments through cocoa.
-Read these before your first change, in this order:
+The **Human** defines the question, parameters and scope. The **Agent**
+executes the requested work, reads the reports and returns the results.
+The Human decides whether to run additional experiments.
 
-1. [Working with an agent](https://github.com/Wenke-D/cocoa/blob/main/doc/manual/agents.md)
-   — how you reach cocoa, and the rules you work by.
-2. [Writing a job or a campaign](https://github.com/Wenke-D/cocoa/blob/main/doc/manual/authoring.md)
-   — the folder, the manifest, the six scripts, and what a report should say.
-3. [The overview](https://github.com/Wenke-D/cocoa/blob/main/doc/manual/overview.md)
-   — what cocoa is, if the user's words leave you unsure.
+## Before starting
 
-The rules, in short — each is explained in the first document:
+1. The Agent reads [Working with an Agent](https://github.com/Wenke-D/cocoa/blob/main/doc/manual/agents.md)
+   for permissions, workspace selection and run management.
+2. Before making changes, the Agent also reads
+   [Writing a job or a campaign](https://github.com/Wenke-D/cocoa/blob/main/doc/manual/authoring.md)
+   for [scope and reuse](https://github.com/Wenke-D/cocoa/blob/main/doc/manual/authoring.md#choosing-the-scope),
+   parameters, scripts and report content.
+3. For live state, the Agent calls `cocoa_help` first. The
+   [overview](https://github.com/Wenke-D/cocoa/blob/main/doc/manual/overview.md)
+   explains the experiment model.
 
-- Launch, follow and report through cocoa; never `sbatch` or `ssh` a run by
-  hand. A quick test is a small smoke experiment.
-- If cocoa does not answer, or the folder is not open, open the folder that
-  holds the experiments with `cocoa_open` and tell the user. Never restart or
-  replace a cocoa that is running.
-- Change an experiment in its folder, and say what you changed.
-- Put executables and their material in place through `check` and `deploy`.
-- Never edit `runs/` or `report/`.
-- Cancel only a run the user named, or one you started; say which, and why.
-- Lock or unlock a report only when the user asks; a locked one is theirs.
-- Turn a run's mail on, or send one, only when the user asks; the recipients
-  and the mail account are theirs to set.
-- Ask the user to close a window when that is needed. You cannot.
+## Execution rules
 
-Live state — the experiments, their parameters, their runs — comes from cocoa
-itself: call `cocoa_help` first. Where these documents and the
-[normative convention](https://github.com/Wenke-D/cocoa/blob/main/doc/spec/convention/README.md)
-disagree, the convention wins.
+- The Agent uses cocoa to start, monitor, cancel and report on runs.
+  Direct submission or cancellation with `sbatch`, `scancel` or `ssh` is
+  prohibited. A requested smoke test runs as a small cocoa job.
+- If cocoa is unavailable or the workspace is closed, the Agent opens the
+  project's experiment folder with `cocoa_open` and informs the Human.
+  The Agent leaves the window open and never restarts or replaces a running
+  instance. Only the Human closes windows.
+- The Agent keeps each job or campaign focused on one question. Only
+  choices relevant to the current experiment belong on the launch form.
+  A new purpose generally calls for a new experiment folder.
+- The Agent edits the experiment in its folder and summarizes the changes.
+  The job's `check` and `deploy` scripts handle preparation. The Agent treats
+  `runs/` and `report/` as read-only.
+- After a write timeout, the Agent checks the run history before retrying.
+  The original request may still complete.
+- The Agent may cancel a run the Human identified for cancellation or a
+  malfunctioning run the Agent started. The Agent reports the run ID,
+  reason and confirmed outcome.
+- Locking or unlocking a report, enabling email and sending email each
+  require an explicit request from the Human. Only the Human configures
+  the mail account and recipients.
+
+The [convention](https://github.com/Wenke-D/cocoa/blob/main/doc/spec/convention/README.md)
+is authoritative for the experiment folder and script interfaces.

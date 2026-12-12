@@ -17,25 +17,22 @@ Every script cocoa invokes:
   (§7.3) and to its `mail` (§7.8). It travels in the environment rather than as an argument so that a
   script written before it existed, which parses every argument it is given,
   needs no change;
-- has stdout and stderr captured, and can be killed from the UI while running
-  — all but `visualize`, a viewer cocoa starts and lets go (§7.7).
+- has stdout and stderr captured. `visualize` runs independently with
+  its own output handling (§7.7).
 
 **`--run` is passed only where it is needed**: to `launch` (so a script can tag
 its submission) and to both `report` scripts (the report filename is the run
 id), which also get `--attachment-dir`, the directory their attachments go
 in (§7.3), and to `visualize`, which gets `--report-dir` and
 `--attachment-dir` beside it (§7.7), and to `mail`, which gets what its `report` got
-with `--report-dir` and `--out` (§7.8). `poll` is job-scoped rather than run-scoped — it speaks for many runs at
-once — and `cancel` and `plan` need no run id. `check` and `deploy` get no
-arguments at all: they speak for the job, not for any run (§7.5).
+with `--report-dir` and `--out` (§7.8). Each `poll` or
+`cancel` invocation receives one submission id. `plan` gets the campaign
+parameters. `check` and `deploy` get no arguments from cocoa (§7.5).
 
-**Exit codes.** `0` means the script did its job. Non-zero is a failure of the
-*script*, reported to the user as an operation error with the captured output
-attached. A non-zero exit never marks a run as finished.
-
-A script that times out is the same failure: whatever the script was supposed
-to accomplish did not happen, and the operation reports the error with the
-captured output attached.
+**Exit codes.** A non-zero exit or timeout signals a script failure.
+The effect depends on the operation (§7–§10). A timeout can occur after
+an external action has taken effect. An exit of 0 still requires the
+expected output.
 
 **Control lines.** cocoa reads every stdout line beginning with `COCOA_RETURN: `
 and ignores all other output, so scripts may log freely. How many such lines
@@ -45,7 +42,7 @@ are expected depends on the script:
 |---|---|---|
 | `check` | exactly one | `CURRENT`, `STALE [reason]`, or `CONFLICT [reason]` |
 | `deploy` | none | — |
-| `launch` | exactly one (last wins) | the submission id |
+| `launch` | one or more (last wins) | the submission id |
 | `poll` | exactly one | `<STATUS> [reason]`, or `UNREACHABLE <reason>` |
 | `plan` | one or more | one JSON instance object |
 | `report` | none | — |

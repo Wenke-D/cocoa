@@ -1,19 +1,16 @@
 # cocoa
 
-A desktop workbench for monitering experiments status.
+cocoa is a desktop workbench for running experiments, monitoring progress
+and reviewing reports. The Human and the Agent use the same local workspace
+and share a run history.
 
-An experiment is a **folder**: a `cocoa.toml` manifest and the scripts it names.
-The manifest says how to check that what a run needs is in place and deploy it
-when it is not, how to launch a run, how to ask whether it is still going, how
-to produce a report, and how to cancel it. cocoa runs those scripts and keeps
-track of what came back. It does not know what a cluster is — your `launch.sh`
-knows that.
+Each experiment folder contains a `cocoa.toml` manifest and scripts for
+running the experiment. cocoa stores run records and reports alongside
+those files. The scripts can run work locally or submit it to a scheduler.
 
-cocoa keeps no database. A run is written into the experiment's own folder as
-`runs/<id>/run.json`, and its report lands in `report/`. Your records are
-ordinary files, next to the work that produced them, and they outlive the app.
+![The cocoa workbench](doc/manual/images/workbench-light.png)
 
-![The workbench](doc/manual/images/workbench-light.png)
+## Run from source
 
 ```bash
 cd cocoa-electron
@@ -21,52 +18,44 @@ npm install
 npm run dev
 ```
 
-**→ [Read the overview](doc/manual/overview.md)** for what cocoa is, what a Job and a
-Campaign are, and what using it looks like.
+For a local trial, the Human opens the repository's [examples](examples/README.md)
+folder in cocoa. The examples simulate a scheduler and require no cluster.
 
-## The repository
+## Guides
 
-| | |
+| Document | Purpose |
 |---|---|
-| [`cocoa-electron/`](cocoa-electron/) | The workbench. Electron, Svelte 5, and a TypeScript engine in the main process. The only implementation under development. |
-| [`cocoa-mcp/`](cocoa-mcp/) | The MCP server, so an agent can drive a running cocoa. Its own Rust crate, in continued use. |
-| [`examples/`](examples/) | A library of small, real experiments to try it against. No cluster needed. |
-| [`doc/`](doc/) | The user manual and the development specification, below. |
+| [Overview](doc/manual/overview.md) | The experiment model, shared history and design goals |
+| [Running experiments](doc/manual/running.md) | Desktop controls for the Human |
+| [Working with an Agent](doc/manual/agents.md) | Agent responsibilities, execution rules and connection setup |
+| [Writing a job or a campaign](doc/manual/authoring.md) | Manifests, scripts, report content and library organization |
+| [Agent instructions](manual.ai.md) | Entry point linked by the MCP server |
 
-## Documentation
+## Repository
 
-The documentation comes in two parts.
-
-### User manual — [`doc/manual/`](doc/manual/)
-
-For using cocoa and writing experiments for it.
-
-| | |
+| Directory | Contents |
 |---|---|
-| [overview.md](doc/manual/overview.md) | **Start here.** What cocoa is, what a Job and a Campaign are, and what using it looks like. |
-| [authoring.md](doc/manual/authoring.md) | Writing a job or a campaign: the folder, the manifest, the six scripts, and what a report should say. |
-| [agents.md](doc/manual/agents.md) | Working with an AI agent: connecting it, and the rules it works by. |
-| [manual.ai.md](manual.ai.md) | The entry point for an agent itself: a short page pointing at the two above. The MCP server hands it out. |
+| [`cocoa-electron/`](cocoa-electron/) | Desktop application built with Electron, Svelte 5 and a TypeScript engine in the main process |
+| [`cocoa-mcp/`](cocoa-mcp/) | Rust MCP server for the Agent interface |
+| [`examples/`](examples/) | Local jobs and campaigns |
+| [`doc/`](doc/) | Guides and development specifications |
 
-### Development specification — [`doc/spec/`](doc/spec/)
+## Development specification
 
-For working on cocoa itself: what it must do, how it is built, and the
-contracts it keeps.
+The [specification index](doc/spec/README.md) maps section numbers in
+source comments to the corresponding documents.
 
-| | |
+| Section | Scope |
 |---|---|
-| [product/](doc/spec/product/README.md) | The mission, the product model, the core operations, and the scope (§1–§4). |
-| [screens/](doc/spec/screens/README.md) | What every page shows and how it behaves (§7–§25, §30, §31, §36). |
-| [architecture/](doc/spec/architecture/README.md) | How it is built, and which boundaries are load-bearing. |
-| [convention/](doc/spec/convention/README.md) | The folder contract: manifests, scripts, records, statuses. Normative; authoring.md is its guide. |
-| [agent/](doc/spec/agent/README.md) | The agent interface: the socket, its routes, and the MCP binary (§43). |
-| [ui-system.md](doc/spec/ui-system.md) | The design system. |
-| [developing/](doc/spec/developing/README.md) | Running it, testing it, and what is still outstanding. |
+| [Product](doc/spec/product/README.md) | Purpose, core operations and scope |
+| [Screens](doc/spec/screens/README.md) | Page behavior, navigation and accessibility |
+| [Architecture](doc/spec/architecture/README.md) | Components, responsibilities and implementation constraints |
+| [Convention](doc/spec/convention/README.md) | Authoritative requirements for manifests, scripts, records and statuses |
+| [Agent interface](doc/spec/agent/README.md) | Unix socket, HTTP routes and MCP server |
+| [UI system](doc/spec/ui-system.md) | Design system |
+| [Development](doc/spec/developing/README.md) | Setup, testing and outstanding work |
 
-Each area is a folder with one file per numbered section, and the source cites
-those sections by number: a comment reading `(§2.3.1)` means the rule of that
-number. [The spec's index](doc/spec/README.md) says which file holds which.
+## Acknowledgements
 
-## Acknowledgement
-
-`cocoa` is designed and built with ai agents, including claude, chatgpt, deepseek.
+AI assistants including Claude, ChatGPT and DeepSeek contributed to the
+design and development of cocoa.
