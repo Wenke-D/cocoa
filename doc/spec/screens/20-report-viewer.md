@@ -1,27 +1,10 @@
 # 20. Report Viewer
 
-Reports come in two formats, and the application controls neither their content
-nor their styling (convention §11):
-
-```text
-Plain text   the quick answer — shown on the run's page itself (§17.5)
-HTML         the long read — rendered here, in a sandboxed frame
-```
-
-The viewer is where an HTML report is read: the run page's `Open` leads here.
-A plain-text report is not opened at all — it is on the run's page already —
-and reaches the viewer only as an HTML report's source does, as text (§20.3).
-A plain-text address still opens, as text, should one be restored from an
-earlier session.
-
-An experiment writes whatever report it writes. Two HTML reports from two
-experiments may share no styling at all, and any in-app approximation of them
-would misrepresent them — so cocoa does not approximate. It renders the file.
-
-The renderer is a browser engine, which is what makes this possible; the egui
-implementation had to hand an HTML report to the system browser instead, and
-§5.1 named exactly this as the thing that would re-open the framework question.
-It did.
+The Human selects **Open** on the run page (§17.5) to view the HTML
+report in a sandboxed frame. The report script determines its content and
+styling (convention §11). The run page displays plain text directly. The
+viewer also supports plain text when restoring a saved address from an
+earlier session (§20.3).
 
 **The frame is the boundary.** The body goes into an `<iframe>` by `srcdoc`,
 with `sandbox="allow-scripts"` and nothing else. `allow-scripts` is granted so
