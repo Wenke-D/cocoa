@@ -53,7 +53,8 @@ Do not implement any of the following:
 - Filesystem watchers. The refresh tick is the only clock (§7.5).
 - Remote execution arranged by cocoa itself. A manifest's own scripts may reach
   a cluster over SSH or Slurm; cocoa runs the script and knows nothing of what it
-  reaches.
+  reaches. A run's target cluster is a name that cocoa passes to the scripts
+  (convention §6.2), never a host, an SSH configuration or a setting of its own.
 - Authentication.
 - User accounts.
 - A network server. The agent interface is a unix socket (§43.2).

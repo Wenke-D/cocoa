@@ -55,8 +55,19 @@ the Human to close it.
 |---|---|
 | Find the experiment | The Agent calls `cocoa_list_jobs` or `cocoa_list_campaigns` and verifies the folder and declared parameters. Newly created experiments appear on refresh. |
 | Inspect the definition | The Agent calls `cocoa_job` or `cocoa_campaign` with the experiment name. |
-| Submit | The Agent calls `cocoa_start` with `experiment` and `parameters`. Every declared parameter needs a string or a list of strings. A campaign can dispatch every call without another prompt. |
+| Submit | The Agent calls `cocoa_start` with `experiment` and `parameters`. For a job, the Agent also passes `target_cluster` from the job’s `target_clusters` list. For a campaign, the plan supplies the target of each call. A campaign can dispatch every call without another prompt. |
 | Follow | The Agent matches the returned `run_id` to `id` in the same experiment's details. The run can exist before the scheduler returns a submission ID. |
+
+For example, the following arguments start the bundled `solver-gpu` job.
+
+```json
+{"experiment":"solver-gpu","target_cluster":"beta","parameters":{"nodes":"64","gpu":"0"}}
+```
+
+Even when a job offers only one target, the Agent must pass it explicitly.
+A job run's `target_cluster` identifies where it was submitted. An older
+record can return `null`. The Agent should never infer a target from the
+current list.
 
 For a job, the Agent checks `query_health` alongside `status`. When a query
 fails, `status` shows the last known state. For a campaign, the Agent can

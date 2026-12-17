@@ -12,7 +12,7 @@ mutate domain state, and there must be no path by which it could.
 // src/main/bridge/operations.ts — plain functions over the engine, so they can be
 // exercised without an Electron app around them. The ipcMain handlers in
 // index.ts are wiring: call one of these, publish, answer.
-start(engine, name, parameters, trigger): StartResult
+start(engine, name, parameters, target_cluster, trigger): StartResult
 cancel(engine, target): CancelResult
 report(engine, target): ReportResult
 rerun_report(engine, target): RerunReportResult
@@ -34,6 +34,11 @@ exist, or nothing was created.
 `trigger` — `Human` or `Agent` — is the whole difference between a click and an
 agent's call (§43): same lookup, same validation, same guarded engine, one
 word on the record (§10.6).
+
+`target_cluster` is the name a Job start chose, or null for a Campaign. The
+engine validates it against the job's current manifest on every way in,
+before the check, so the Start page's choice and an agent's request are
+refused alike (convention §7.1).
 
 ## 26.1 In-memory State and Persistence
 

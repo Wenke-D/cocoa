@@ -34,6 +34,7 @@ Show:
 
 ```text
 Run ID
+Target cluster
 Started
 Ended
 Waited
@@ -48,6 +49,10 @@ Source
 ```text
 Source    Nightly Benchmark · Run 2026-08-15 10:24 · call 4
 ```
+
+`Target cluster` is the name the run recorded at start (convention §7.1),
+also after the job's manifest stops listing it. A run recorded before target
+clusters existed reads `not recorded`.
 
 Do not show an end time for an active run.
 

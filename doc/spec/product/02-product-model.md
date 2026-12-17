@@ -10,6 +10,7 @@ A Job has:
 - A display name.
 - A folder path.
 - Manifest validity state.
+- One or more target clusters, the names a start can choose from.
 - Zero or more runs.
 - Zero or more active runs.
 - Historical reports.
@@ -19,6 +20,8 @@ A Job run has:
 - A run ID.
 - The owning Job's entity ID.
 - Run origin: started directly by the user, or dispatched by a Campaign run step.
+- The target cluster chosen at start, fixed for the life of the run. A run
+  recorded before target clusters existed has none.
 - Start time.
 - Optional end time.
 - Input parameter string.
@@ -52,7 +55,8 @@ A Campaign has:
 - Manifest validity state.
 - Zero or more Campaign runs.
 
-A Campaign has **no** static job list. Its calls are unknown until a run starts.
+A Campaign has **no** static job list and no target cluster. Its calls are
+unknown until a run starts.
 
 A Campaign run has:
 
@@ -72,6 +76,7 @@ A plan call has:
 - A stable index, used only for display order and identity. It carries no
   execution ordering.
 - The `EntityId` of an existing Job in the Explorer.
+- One of that Job's target clusters.
 - The parameter string the Campaign derived for that Job.
 - The `RunId` of the dispatched run.
 
@@ -123,6 +128,9 @@ Before a Campaign run begins, validate the returned plan:
 
 - Every referenced `EntityId` must exist in the Explorer and must be a Job.
 - Every referenced Job's manifest must be `Valid`.
+- Every call's target cluster must be one that its Job lists.
+- Every distinct pair of Job and target cluster must pass its check
+  (convention §7.5).
 
 If validation fails, the Campaign does not start and no run is dispatched. Report
 the failure inline on the Start page, naming every offending call and Job. See

@@ -20,6 +20,9 @@ npm run dev
 
 For a local trial, the Human opens the repository's [examples](examples/README.md)
 folder in cocoa. The examples simulate a scheduler and require no cluster.
+Launch `solver-gpu` on `local` or `beta` to try two independent deployment
+targets. Each job lists its `target_clusters` in `cocoa.toml`. Each run
+keeps its selection, even after the list changes.
 
 ## Guides
 

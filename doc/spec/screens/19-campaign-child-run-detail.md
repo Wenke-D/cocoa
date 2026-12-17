@@ -12,6 +12,7 @@ The page must show:
 - Breadcrumbs back to the Campaign run.
 - The Job's name, linking to that Job's own overview.
 - Call index within the plan.
+- The run's target cluster (§17.2).
 - Execution status.
 - Start time.
 - End time when applicable.

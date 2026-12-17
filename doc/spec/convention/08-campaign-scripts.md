@@ -10,14 +10,21 @@ The plan script receives the campaign parameters as `--name value` pairs
 (§6) and prints one JSON object per job call.
 
 ```
-COCOA_RETURN: {"job": "solver-gpu", "params": {"size": "256", "backend": "cuda", "mesh": "256", "profile": "false"}}
-COCOA_RETURN: {"job": "solver-gpu", "params": {"size": "512", "backend": "cuda", "mesh": "512", "profile": "true"}}
+COCOA_RETURN: {"job": "solver-gpu", "target_cluster": "alpha", "params": {"size": "256", "backend": "cuda", "mesh": "256", "profile": "false"}}
+COCOA_RETURN: {"job": "solver-gpu", "target_cluster": "beta", "params": {"size": "512", "backend": "cuda", "mesh": "512", "profile": "true"}}
 ```
 
 Each `job` must identify a valid job in the same workspace (§5.2).
-The `params` object must include exactly the declared render and launch
-parameters. Each value must be a JSON string or, for a list, an array
-of strings of the declared type (§2.2). cocoa performs no type conversion.
+Each call has a top-level `target_cluster` beside `job` and `params`: a
+JSON string that the job's `target_clusters` lists (§2.3). A call without
+one, or with a name the job does not list, is invalid. The `params` object
+must include exactly the declared render and launch parameters. Each value
+must be a JSON string or, for a list, an array of strings of the declared
+type (§2.2). cocoa performs no type conversion.
+
+The campaign itself has no target cluster. The plan script runs without
+`COCOA_TARGET_CLUSTER` (§6.2), and the target cluster of each member run
+comes only from its call.
 
 cocoa checks all calls before submission and reports invalid calls together.
 An invalid call, empty plan, non-zero exit or timeout rejects the entire
@@ -29,20 +36,23 @@ separate preview or confirmation.
 
 ## 8.2 Fan-out and the campaign record
 
-After validating the plan, cocoa checks each distinct job (§7.5).
-If all checks pass, cocoa allocates the campaign run ID and dispatches
-the calls through their respective jobs. A stale job deploys before launch.
-The campaign has no check, deployment or launch script of its own.
+After validating the plan, cocoa checks each distinct pair of job and
+target cluster (§7.5). If all checks pass, cocoa allocates the campaign
+run ID and dispatches the calls through their respective jobs. The calls
+of a stale pair deploy once before launch. The deployments
+of one job run one after another, also for different target clusters. The
+campaign has no check, deployment or launch script of its own.
 
 Every member run appears in its job's history and has its own record at
 `runs/<run_id>/run.json` in that job's folder. The member's
-`origin` identifies the campaign run
-and the one-based call number in the plan. For example, a member record
-includes these fields.
+`target_cluster` is the one its call named. Its `origin` identifies the
+campaign run and the one-based call number in the plan. For example, a
+member record includes these fields.
 
 ```json
 {
   "run_id": 42,
+  "target_cluster": "alpha",
   "origin": { "by": "campaign", "run_id": 41, "name": "nightly-benchmark", "call": 1 }
 }
 ```
@@ -77,9 +87,10 @@ with its last member. Regeneration preserves the original end time.
 The record includes `report_locked: true` while the report is locked.
 
 `planned` counts the calls in the plan. `members` lists the runs created.
-Each call that could not create a run adds its `job`, `params` and `error`
-to `launch_failures`. A later failure of a member's deployment or launch
-appears on the member's own record (§7.1). The optional `attempts` array
+It does not repeat their target clusters: each member's is in its own
+record. Each call that could not create a run adds its `job`,
+`target_cluster`, `params` and `error` to `launch_failures`. A later failure
+of a member's deployment or launch appears on the member's own record (§7.1). The optional `attempts` array
 lists earlier runs of the same call in chronological order. The current
 run is always identified by `run_id` (§8.5).
 
@@ -104,13 +115,13 @@ current run for each call and the paths to its outputs.
   "campaign": "nightly-benchmark",
   "params": { "mesh": "fine" },
   "members": [
-    { "run_id": 42, "job": "solver-gpu",
+    { "run_id": 42, "job": "solver-gpu", "target_cluster": "alpha",
       "params": { "size": "256", "backend": "cuda", "mesh": "256", "profile": "false" },
       "submission_id": "5001",
       "report": "/abs/path/to/solver-gpu/report/42.txt",
       "attachments": "/abs/path/to/solver-gpu/runs/42/report/attachment",
       "data": "/abs/path/to/solver-gpu/runs/42/data" },
-    { "run_id": 51, "job": "solver-gpu",
+    { "run_id": 51, "job": "solver-gpu", "target_cluster": "beta",
       "params": { "size": "512", "backend": "cuda", "mesh": "512", "profile": "true" },
       "submission_id": "5002",
       "report": "/abs/path/to/solver-gpu/report/51.html",
@@ -120,8 +131,10 @@ current run for each call and the paths to its outputs.
 }
 ```
 
-Each member's `report` is an absolute path to the text report if present,
-otherwise to the HTML report. The field cannot be null. The `attachments`
+Each member's `target_cluster` is the one in its record, or null for a
+member run written before target clusters existed (§7.1). Its `report`
+is an absolute path to the text report if present, otherwise to the
+HTML report, and is never null. The `attachments`
 field is an absolute directory path or null. The `data` field is the
 absolute path of the member's postprocess data directory (§7.9). It is null
 when the member's job has no `[postprocess]` or the member has no data.
@@ -210,10 +223,13 @@ member reports, attachments and postprocess data.
 ## 8.5 Running a call again
 
 The Human can replace the current run of a call that ended in any terminal
-status except `SUCCEEDED`. The workbench offers the previous parameters.
-cocoa validates the chosen values against the job's current manifest.
+status except `SUCCEEDED`. The workbench offers the previous parameters,
+and the previous target cluster while the job still lists it. cocoa
+validates the chosen values and target cluster against the job's current
+manifest, as for any start (§7.1).
 
-The replacement must use the same job. cocoa rejects the request if the
+The replacement must use the same job. It names its own target cluster,
+which can differ from the call's. cocoa rejects the request if the
 member cannot be resolved, is already being replaced or belongs to an
 earlier attempt. A locked campaign report also blocks replacement (§7.3.3).
 

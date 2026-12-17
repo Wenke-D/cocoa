@@ -28,9 +28,12 @@ command     = "./visualize.py"      # gets --run, --report-dir and --attachment-
 command     = "./mail.py"           # as report, with --report-dir and --out
 ```
 
-A campaign has no template, no launch, no poll and no cancel of its own:
+A campaign has no template, no launch, no poll, no cancel and no target
+cluster of its own:
 
 - it **launches** through its member jobs' own `launch`;
+- each call of its plan names the **target cluster** of its member run
+  (§8.1), so one campaign run can reach several clusters;
 - its **status** is derived from its members, never polled (§9.1);
 - it is **cancelled** by cancelling its still-active members, each through that
   member job's own `cancel` — and only while it reads `STARTING` or `RUNNING`

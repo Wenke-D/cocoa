@@ -99,6 +99,7 @@ unique within a workspace.
 kind        = "job"
 name        = "fine-mesh-solver-timing"
 description = "Measure solver wall time on the fine mesh at a given node count."
+target_clusters = ["alpha", "beta"]
 
 [check]
 command     = "./check.sh"
@@ -142,6 +143,30 @@ The `check`, `deploy` and `cancel` entries are required even when the job
 has no work for them. If deployment is unnecessary, `check` returns
 `CURRENT` and `deploy` exits with code 0. If there is nothing to cancel,
 `cancel` can exit with code 0.
+
+### Target clusters
+
+`target_clusters` is required in every job manifest. It lists the names of
+the clusters that a run of the job can go to: a non-empty array of
+non-blank strings, none repeated (§2.3). A campaign manifest has no such
+key.
+
+Each job start selects exactly one of these names, separately from the
+parameters. The run records it as `target_cluster`, and the name never
+changes for that run. cocoa passes it to every script of the run in the
+`COCOA_TARGET_CLUSTER` environment variable (§6.2). The scripts decide what
+the name means, for example which login host or scheduler to use. cocoa
+knows only the name: `local` has no special meaning, and cocoa reads no SSH
+configuration and never chooses or replaces a target cluster.
+
+A job with one target cluster lists one name, and the launch form selects
+it. To add a cluster, add its name to the list and teach the scripts what it
+means. Removing a name affects only new starts. Existing runs keep their
+target cluster, and cocoa still polls, cancels and reports them with it.
+
+A job manifest without `target_clusters` does not load. A manifest written
+before target clusters existed must be repaired by adding the key. The run
+history stays intact.
 
 ## 3. Parameters
 
@@ -277,7 +302,7 @@ moves all waiting runs to `DEPLOY_FAILED` before submission.
 
 **Recommended practice**
 
-- `deploy` records the deployed version, such as an input hash, image tag
+- `deploy` records the deployed version separately for each target, such as an input hash, image tag
   or commit ID. `check` compares that record with the requested inputs.
 - `check` should run quickly and must never deploy files. It can read
   `runs/*/run.json` to identify active runs before replacing a shared file.
@@ -473,20 +498,22 @@ cocoa calls `./plan.sh` without arguments. The script prints one JSON object
 per call to the job from section 2.
 
 ```
-COCOA_RETURN: {"job": "fine-mesh-solver-timing", "params": {"nodes": "256"}}
-COCOA_RETURN: {"job": "fine-mesh-solver-timing", "params": {"nodes": "512"}}
+COCOA_RETURN: {"job": "fine-mesh-solver-timing", "target_cluster": "alpha", "params": {"nodes": "256"}}
+COCOA_RETURN: {"job": "fine-mesh-solver-timing", "target_cluster": "alpha", "params": {"nodes": "512"}}
 ```
 
-Each `job` must name a job in the same workspace. The `params` object must
+Each `job` must name a job in the same workspace. Each `target_cluster`
+must be one of that job’s declared names. The `params` object must
 contain exactly that job's render and launch parameters, with the types
 declared in its manifest (§8.1).
 
 1. cocoa validates all calls and reports invalid calls together. An empty
    or invalid plan prevents dispatch.
-2. cocoa checks each distinct job once. If any check fails or returns
-   `CONFLICT`, cocoa rejects the whole campaign.
+2. cocoa checks each distinct pair of job and target cluster once. If any
+   check fails or returns `CONFLICT`, cocoa rejects the whole campaign.
 3. cocoa dispatches the calls without a separate confirmation. All calls
-   to the same stale job share one deployment. A failure during dispatch
+   to the same stale pair share one deployment. Deployments for one job
+   run one at a time across targets. A failure during dispatch
    does not stop the other calls.
 
 cocoa derives the campaign status from the current member runs and the
@@ -500,7 +527,7 @@ of eligible members.
 ```
 
 cocoa generates the campaign report only when every call succeeds.
-`members.json` lists each call's current run, job, parameters, submission
+`members.json` lists each call's current run, job, target cluster, parameters, submission
 ID and absolute paths to its report, attachments and postprocess data (§8.3).
 
 The `report` field points to the text file when present and otherwise to
@@ -528,8 +555,10 @@ one.
 
 ## 7. Environment, timeouts and records
 
-Scripts inherit cocoa's environment. cocoa sets no variable for a script
-(§6).
+Scripts inherit cocoa's environment except for `COCOA_TARGET_CLUSTER`.
+cocoa sets it for each job script using the selected or recorded target.
+It removes the variable for campaign scripts and for job runs that predate
+target selection (§6.2).
 
 | Scripts | Default timeout |
 |---|---|

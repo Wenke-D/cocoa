@@ -11,6 +11,8 @@ Rejected at load time:
 - `name` missing, not a string, or empty;
 - unknown keys for the declared kind, at the top level, in a declared table, or
   on a parameter;
+- for a job, `target_clusters` missing, not an array, or empty, or an entry
+  that is not a string, is blank, contains NUL or is repeated (§2.3);
 - a `params` entry without a non-empty `name`, a `type` of `string` or
   `enum`, or a non-blank `description` (§2.2); an enum without `values`, or
   with an empty list, an empty value or a repeated one; `values` on anything

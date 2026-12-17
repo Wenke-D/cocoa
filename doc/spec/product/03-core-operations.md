@@ -10,12 +10,17 @@ Query
 Cancel
 ```
 
-Every Start is preceded by a **Check**: the job's own script says whether
-what its runs use is in place. `CURRENT` starts at once; `STALE` runs the
-job's **Deploy** first, the run reading `DEPLOYING` until it is done;
-`CONFLICT` — a deploy now would race with work in progress — refuses the start
-with the script's reason. One job is checked and deployed by one start at a
-time, so deploys never overlap (convention §7.5, §7.6).
+Every Job Start names one of the job's target clusters before anything else
+runs, and the run keeps that name for its whole life (convention §2.3, §7.1).
+cocoa passes it to every script of the run and knows nothing else about it.
+
+Every Start is then preceded by a **Check**: the job's own script says
+whether what its runs use is in place on that target cluster. `CURRENT`
+starts at once; `STALE` runs the job's **Deploy** first, the run reading
+`DEPLOYING` until it is done; `CONFLICT` — a deploy now would race with work
+in progress — refuses the start with the script's reason. One job is checked
+and deployed by one start at a time, whatever the target cluster, so a job's
+deploys never overlap (convention §7.5, §7.6).
 
 Starting a Job begins execution directly. A start means *launched*: the run
 exists, visibly `STARTING`, from the moment its launch script is spawned. The
@@ -36,9 +41,12 @@ mid-launch with nothing recorded; the next refresh finds it and moves it to
 `LAUNCH_FAILED`, because the stdout that carried its submission id died with the
 process that read it.
 
-Starting a Campaign returns a **plan** — a list of `(existing Job, parameters)` calls,
-all dispatched at once. The Campaign itself executes nothing; it fans out to Jobs.
-Each dispatch is an ordinary Job Start.
+Starting a Campaign returns a **plan** — a list of `(existing Job, target
+cluster, parameters)` calls, all dispatched at once. The Campaign itself
+executes nothing and has no target cluster; it fans out to Jobs. Each
+dispatch is an ordinary Job Start, except that calls with the same Job and
+target cluster share one Check and, after `STALE`, one Deploy (convention
+§8.2).
 
 Who triggers what:
 

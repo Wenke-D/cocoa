@@ -25,6 +25,10 @@ The Human decides whether to run additional experiments.
   project's experiment folder with `cocoa_open` and informs the Human.
   The Agent leaves the window open and never restarts or replaces a running
   instance. Only the Human closes windows.
+- For a job, the Agent reads `target_clusters` from `cocoa_job` and passes
+  the chosen name as `target_cluster` alongside `parameters` in `cocoa_start`.
+  For a campaign, the plan supplies `target_cluster` alongside `job` and
+  `params` for every call. Each job script reads `COCOA_TARGET_CLUSTER`.
 - The Agent keeps each job or campaign focused on one question. Only
   choices relevant to the current experiment belong on the launch form.
   A new purpose generally calls for a new experiment folder.

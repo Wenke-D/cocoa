@@ -12,8 +12,9 @@ Every script cocoa invokes:
 - receives **only** the arguments this convention specifies plus the declared
   params — cocoa never passes anything ad-hoc. Wanting to pass something else
   means editing the manifest first;
-- inherits cocoa's own environment, unchanged. cocoa sets no variable for a
-  script;
+- inherits cocoa's own environment, with one exception: cocoa sets
+  `COCOA_TARGET_CLUSTER` for a job script and removes it for every other
+  script (§6.2);
 - has stdout and stderr captured. `visualize` runs independently with
   its own output handling (§7.7).
 
@@ -26,7 +27,9 @@ with `--report-dir` and `--out` (§7.8). `postprocess` gets `--run`,
 `--submission` and `--data-dir` (§7.9). In a job that declares `[postprocess]`,
 `report`, `mail` and `visualize` also get `--data-dir`. Each `poll` or
 `cancel` invocation receives one submission id. `plan` gets the campaign
-parameters. `check` and `deploy` get no arguments from cocoa (§7.5).
+parameters. `check` and `deploy` get no arguments from cocoa (§7.5). They
+read the target cluster from the environment, as every job script can
+(§6.2).
 
 **Exit codes.** A non-zero exit or timeout signals a script failure.
 The effect depends on the operation (§7–§10). A timeout can occur after
@@ -95,3 +98,34 @@ Two other consequences of checking statically, both intentional:
 - **The check is repeated at render time.** An undefined variable aborts the
   launch before anything is submitted, so even a template edited between one
   refresh and the next can never produce a half-rendered submission.
+
+## 6.2 The target cluster
+
+A job script learns the target cluster (§2.3) from one environment variable,
+`COCOA_TARGET_CLUSTER`. The command lines stay as this section specifies: no
+script gets the target cluster as an argument, and `check` and `deploy` still
+get no arguments.
+
+| Script | `COCOA_TARGET_CLUSTER` |
+|---|---|
+| `check`, `deploy` | The target cluster of the start being checked, or of the runs waiting for the deployment (§7.5, §7.6) |
+| `launch`, also after a deployment | The run's `target_cluster` |
+| `poll`, `cancel`, `postprocess`, `report`, `mail`, `visualize` | The run's `target_cluster`, also for a regeneration or a mail sent by hand |
+| `plan`, and a campaign's `report`, `mail` and `visualize` | Not set |
+
+cocoa sets the variable in the environment of each child process only. Its
+own environment, and that of every other script, stay unchanged. A value that
+cocoa itself inherited never reaches a script: a campaign script runs without
+the variable even when cocoa was started with it set. A campaign has no target
+cluster (§3). Its report reads the target cluster of each member in
+`members.json` (§8.3).
+
+A script gets the value recorded in the run. cocoa does not check it against
+the current list of the manifest again, so a run whose name was removed from
+the list still gets that name.
+
+A record written before target clusters existed has no `target_cluster`.
+cocoa does not guess one and does not add one. Scripts for that run receive no
+target variable. A script that needs it fails as any script fails: a
+failed poll leaves the run `UNREACHABLE` (§10), and a failed report ends in
+`REPORT_FAILED` (§7.3).

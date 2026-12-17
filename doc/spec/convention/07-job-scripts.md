@@ -8,8 +8,8 @@
 
 The launch script receives the rendered file path relative to the job
 folder, the run ID and the launch parameters as argument pairs (§6).
-It submits the work locally or through a scheduler and prints the
-submission ID.
+It submits the work to the run's target cluster, named in
+`COCOA_TARGET_CLUSTER` (§6.2), and prints the submission ID.
 
 ```
 COCOA_RETURN: 5001
@@ -32,12 +32,13 @@ non-empty token. A start can be accepted before the scheduler answers.
 cocoa stores the submission ID unchanged and passes it to `poll`,
 `cancel`, `postprocess`, `report` and `mail`.
 
-After a successful launch the record includes both parameter sets, the
-submission ID, the origin and the check result.
+After a successful launch the record includes the target cluster, both
+parameter sets, the submission ID, the origin and the check result.
 
 ```json
 {
   "run_id": 41,
+  "target_cluster": "alpha",
   "submission_id": "5001",
   "render": { "size": "256", "backend": "cuda" },
   "launch": { "mesh": "256", "profile": "false" },
@@ -49,7 +50,19 @@ submission ID, the origin and the check result.
 ```
 
 The record preserves parameter types (§2.2), including arrays for lists.
-**Start over** reuses those values.
+
+**The target cluster.** Each start names one of the job's `target_clusters`
+(§2.3), separately from the parameters. cocoa validates it before the check
+(§7.5) and refuses a start that names none or a name the manifest does not
+list. The record stores it as the top-level `target_cluster` from its first
+write, and cocoa never changes it. Every script of the run receives it in
+`COCOA_TARGET_CLUSTER` (§6.2). A record written before target clusters
+existed has no `target_cluster`, and cocoa does not add one.
+
+**Start over** reuses the parameter values and the target cluster of the
+record. When the manifest no longer lists that target cluster, or the record
+has none, nothing starts: the target cluster must be selected again
+(screens §22.6).
 
 ## 7.2 `poll`
 
@@ -196,8 +209,10 @@ by this request.
 ```
 
 Before each start, cocoa invokes `check` without arguments to determine
-whether the executable, configuration and supporting files are ready.
-The script prints exactly one of the following responses.
+whether the executable, configuration and supporting files are ready on
+the start's target cluster, which the script reads from
+`COCOA_TARGET_CLUSTER` (§6.2). The script prints exactly one of the
+following responses.
 
 ```
 COCOA_RETURN: CURRENT
@@ -213,7 +228,9 @@ COCOA_RETURN: CONFLICT The solver binary is in use by run 38.
 
 The script determines whether deployment is safe. For example, replacing
 a binary used by an active run may cause a conflict. The script can inspect
-`runs/*/run.json` to identify active runs (§12).
+`runs/*/run.json` to identify active runs (§12). Each record names its
+`target_cluster`, so the script can consider only the runs on its own
+target cluster.
 
 For `STALE` or `CONFLICT`, the script should append a complete sentence
 explaining the reason. cocoa displays it on the run page or in the
@@ -223,18 +240,22 @@ A conflict, non-zero exit, timeout, invalid result or incorrect number of
 return lines prevents the start. cocoa reports the reason without allocating
 a run ID or writing a record.
 
-For a direct job start, cocoa validates the parameters and renders the
-template before checking, then writes the record after the check passes.
-A campaign validates the plan and checks its jobs before rendering the
-individual calls during dispatch (§8.2).
+For a direct job start, cocoa validates the target cluster and the
+parameters and renders the template before checking, then writes the
+record after the check passes. A campaign validates the plan and checks
+its jobs before rendering the individual calls during dispatch (§8.2).
 
-**Concurrent starts.** cocoa serializes checks and deployments per job.
-A second start waits for the current check and any resulting deployment
-and launch initialization to finish, then runs its own check.
+**Concurrent starts.** cocoa serializes checks and deployments per job,
+whatever their target clusters. A second start waits for the current
+check and any resulting deployment and launch initialization to finish,
+then runs its own check. The deployments of one job thus run one after
+another, also when they go to different target clusters.
 
-A campaign checks each distinct job once before dispatch (§8.2). If any
-check fails or returns `CONFLICT`, cocoa identifies the affected jobs
-and rejects the entire start. All calls to the same stale job share one
+A campaign checks each distinct pair of job and target cluster once, and
+checks every pair before it dispatches any call (§8.2). If any check
+fails or returns `CONFLICT`, cocoa identifies the affected jobs and
+target clusters and rejects the entire start. All calls with the same
+job and target cluster share one check and, when it says `STALE`, one
 deployment.
 
 The run record includes the check result and any deployment details.
@@ -256,9 +277,11 @@ The `deploy.check` field contains `CURRENT` or `STALE`. The optional
 ```
 
 The deployment script builds or copies the required executable and
-supporting files to the execution environment. It takes no arguments
-and requires no return line. cocoa records each waiting run as `DEPLOYING`
-and processes the script result asynchronously.
+supporting files to the execution environment of the target cluster in
+`COCOA_TARGET_CLUSTER` (§6.2). It takes no arguments and requires no
+return line. The runs waiting for one deployment all have that target
+cluster. cocoa records each waiting run as `DEPLOYING` and processes the
+script result asynchronously.
 
 | Outcome | Effect on waiting runs |
 |---|---|

@@ -50,12 +50,14 @@ result. A client timeout can also leave the outcome unknown.
 GET  /help                         what this is, and every route, from the tool itself
 GET  /workspaces                   the open directories
 POST /workspaces                   {"path": "/abs/dir"} → 201, its window is open
-GET  /jobs                         every Job: name, folder, parameters, run tallies
-GET  /campaigns                    every Campaign, same shape
+GET  /jobs                         every Job: name, folder, target clusters,
+                                   parameters, run tallies
+GET  /campaigns                    every Campaign, same shape without target clusters
 GET  /jobs/{name}                  one Job and its runs, with file locations
 GET  /campaigns/{name}             one Campaign, its runs, their calls (each with
                                    the earlier `attempts` it replaced) and locations
-POST /experiments/{name}/runs      {"parameters": {…}, "mail": false} → 201 {"run_id": "…"}
+POST /experiments/{name}/runs      {"parameters": {…}, "target_cluster": "…", "mail": false}
+                                   → 201 {"run_id": "…"}
 POST /experiments/{name}/runs/{run_id}/report
                                    re-run a run's report → 202, once it is due
 POST /experiments/{name}/runs/{run_id}/report/lock
@@ -99,20 +101,34 @@ open workspace.
 There is no registration. Look for a new experiment in `GET /jobs` or
 `GET /campaigns` after the next workspace refresh.
 
-**Starting a run.** An accepted start returns `201` with a string
+**Starting a run.** A job start requires the top-level `target_cluster`
+beside `parameters`: one name from the job's `target_clusters`
+(convention §2.3). A request without one, or with a name the job does not
+list, returns `400` with the engine's reason, and nothing starts. cocoa
+never picks a target cluster for the Agent, even when the job lists only
+one. A campaign has no target cluster: its plan names one for each call
+(convention §8.1). A campaign start with a `target_cluster` other than
+absent or null returns `400`.
+
+An accepted start returns `201` with a string
 `run_id`. For a job, `CURRENT` starts the launch script and the run reads
 `Starting`. With `STALE` it reads `Deploying` first. A `CONFLICT`
 refuses the start with `400` and the reason. Each job run's `deploy`
 field describes the check and any deployment. A concurrent start of that
 job waits for the check or deployment in progress (§43.3).
 
-For a campaign, cocoa validates the plan and checks each job once before
-dispatch. There is no confirmation step. A `201` identifies the campaign
+For a campaign, cocoa validates the plan and checks each pair of job and
+target cluster once before dispatch. There is no confirmation step. A `201` identifies the campaign
 run even if some calls could not be dispatched. Inspect `calls` and the
 campaign record's `launch_failures` (§8.2 of the convention).
 
 **Reading a run.** Match the returned `run_id` to the run's string `id`
-under the same experiment. The socket uses display statuses such as
+under the same experiment. A job's `target_clusters` is the array of names
+a new start can use. Each job run has `target_cluster`, the name it
+recorded at start, or null for a run recorded before target clusters
+existed. A name that the job no longer lists stays on its runs. Each call
+in `GET /campaigns/{name}` has the `target_cluster` of its member run.
+The socket uses display statuses such as
 `Running` and `Succeeded`. Job records on disk use `RUNNING` and
 `SUCCEEDED`, with a numeric `run_id`. For an `UNREACHABLE` job run the
 socket returns the last known status and `query_health.Unavailable.message`.
@@ -332,7 +348,9 @@ A start or cancellation timeout returns `503` (§43.3).
 The tools are `cocoa_help`, `cocoa_open`, `cocoa_list_jobs`,
 `cocoa_list_campaigns`, `cocoa_job`, `cocoa_campaign`, `cocoa_start`,
 `cocoa_cancel`, `cocoa_lock_report`, `cocoa_regenerate_report` and
-`cocoa_send_mail`. `cocoa_regenerate_report` sends the report route's
+`cocoa_send_mail`. `cocoa_start` takes an optional `target_cluster`
+string and forwards it only when given, so a job start without it gets the
+socket's `400`. `cocoa_regenerate_report` sends the report route's
 request, with `members` and `postprocess` false unless the Agent sets them.
 Listing open workspaces requires a direct socket request.
 

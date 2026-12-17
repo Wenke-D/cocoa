@@ -18,8 +18,11 @@ It can contain two kinds of experiments.
 | Job | Submit one unit of work per run. | Run a solver on 64 nodes. |
 | Campaign | Start a set of independent job runs from a plan. | Run the same solver on 64, 128 and 256 nodes. |
 
+A job lists its allowed target clusters in `cocoa.toml`. Each run keeps
+one target for its entire lifetime. The scripts decide how to reach it.
+
 A campaign can call any job in its workspace, including the same job with
-different parameters. Each accepted call creates a run in that job's history.
+different parameters or on different target clusters. Each accepted call creates a run in that job's history.
 The campaign and job views refer to the same record. If one call fails, the
 other runs continue.
 

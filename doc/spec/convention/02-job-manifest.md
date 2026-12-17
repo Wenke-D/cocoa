@@ -7,6 +7,7 @@ one run. Deployment or launch can fail before a submission id arrives.
 kind        = "job"
 name        = "solver-gpu"          # unique in the workspace
 description = "GPU solver sweep"    # optional
+target_clusters = ["alpha", "beta"] # required; each start picks one, §2.3
 
 [render]
 template    = "job.sbatch.tmpl"     # rendered by cocoa, see §6
@@ -146,3 +147,30 @@ a list is an array (§6.1).
 
 A manifest written for the form before 2026-08-23 — `params = ["mesh", "gpu"]`,
 names alone — does not load; the error says what replaced it.
+
+## 2.3 Target clusters
+
+`target_clusters` names the clusters that a run of the job can go to. It is a
+top-level key, required in every job manifest: a non-empty array of non-blank
+strings, none repeated. A name cannot contain NUL because scripts
+receive it in the process environment. A campaign has no such key (§3).
+
+Each start of the job selects exactly one of these names, separately from the
+parameters. The run records it as `target_cluster` (§7.1), and every script of
+the run receives it as `COCOA_TARGET_CLUSTER` (§6.2). cocoa refuses a start
+that names no target cluster, or a name that the list does not hold exactly.
+
+To cocoa a target cluster is a name and nothing more. The scripts decide what
+a name means: a scheduler, a login host, a process on the workstation. cocoa
+gives no name a special meaning — `local` is a name like any other — reads no
+SSH configuration and keeps no workspace setting for it. It never picks a name
+that the start did not give, and never sends a run to another cluster when its
+own is unavailable.
+
+The list governs new starts only. A name removed from it can no longer be
+selected, but a run that recorded it keeps it: every later script of that run,
+including after a restart of cocoa, gets the recorded name.
+
+A job manifest written before target clusters existed has no
+`target_clusters`, so it does not load (§4). The error names the missing key.
+Adding the key repairs the job in place, its history intact.

@@ -20,8 +20,11 @@ folder. The workspace includes three jobs and one campaign.
 ## Start a run
 
 1. The Human selects a job or campaign in the Explorer and clicks **Launch**.
-2. The Human supplies every parameter. For the bundled `solver-gpu` job,
-   example values are `nodes = 64` and `gpu = 0`.
+2. For a job, the Human selects a **Target cluster** and supplies every
+   parameter. A single target is preselected. For the bundled `solver-gpu`
+   job, try `local` with `nodes = 64` and `gpu = 0`. Try `beta` for a
+   second simulated cluster. A campaign chooses a target for each call
+   in its plan.
 3. If the experiment supports email, the Human can enable **Mail the report**.
    The Human configures the sending account in Settings and recipients in
    the experiment settings.
@@ -40,6 +43,11 @@ The history row's context menu offers two actions.
 |---|---|
 | **Refill** | Opens the launch form with the previous values for review or editing. |
 | **Start over** | Submits the previous values immediately. |
+
+Both actions reuse the recorded target while the job still offers it.
+If the target was removed or the run predates target selection, both actions
+open the form and require a new choice, even if only one target remains.
+Existing runs continue to use their original targets.
 
 For a campaign member that ended in any status except `SUCCEEDED`, the
 Human can use the call's context menu to retry that call. Submitting the

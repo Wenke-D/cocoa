@@ -45,6 +45,7 @@ Job history:
 ```text
             38    the status dot (§23), under no heading; with the panel's 14px inset
 Run         54    a run id, flush right, so the digits line up, with room after it
+Target     110    the run's target cluster, or `not recorded`
 Arguments    —    remainder; the run's arguments, as given, on code's ground
 Waited     100    `HH:MM:SS` while it waits, `2m 10s` once its work began
 Duration   100    `HH:MM:SS` while it runs, `1h 12m 33s` once it ended; `—` before
@@ -144,17 +145,22 @@ A drive scenario (§28) may start a larger dataset to check this.
 Every row of a job or campaign history has a context menu with two actions, both
 about that run's parameters:
 
-- **Start over** starts a new run at once, with exactly the values this run
-  had. The backend validates them against the manifest as it is now; if they
-  no longer match — a parameter added, removed or renamed — nothing starts,
-  and the refusal is shown in a modal with one `OK`, because it has to be
-  read. On success the new run appears in the table and the transient message
-  names it; the page does not move.
+- **Start over** starts a new run at once, with exactly the values and the
+  target cluster this run had. The backend validates them against the
+  manifest as it is now; if they no longer match — a parameter added, removed
+  or renamed — nothing starts, and the refusal is shown in a modal with one
+  `OK`, because it has to be read. On success the new run appears in the
+  table and the transient message names it; the page does not move. When the
+  job no longer lists the run's target cluster, or the run recorded none,
+  nothing starts either: the Start page opens as Refill opens it, with the
+  target cluster to select (§15.6).
 - **Refill** opens the Start page (§15) with this run's values filled in, as
   far as the manifest now allows: a parameter it no longer declares is
   dropped, one it newly declares is left empty, one whose value no longer
   fits its shape — an enum value since removed, one string where a list now
-  is — is left empty too, and the message says which. The user still presses
+  is — is left empty too, and the message says which. The run's target
+  cluster is selected while the manifest still lists it; otherwise the field
+  is left empty and the message names it (§15.6). The user still presses
   Start: this one opens something, the other acts. The label carries no
   ellipsis — the user's choice, as of 2026-10-29: the Start page that opens
   is the second look.

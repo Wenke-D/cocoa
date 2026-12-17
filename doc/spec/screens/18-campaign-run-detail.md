@@ -64,6 +64,7 @@ Columns:
 ```text
 Call
 Job
+Target
 Parameters
 Status
 Started
@@ -74,21 +75,24 @@ Report
 `Call` is the plan index. It is a stable label, not an execution order.
 
 `Parameters` is mandatory in this table: a plan commonly dispatches the same Job
-many times, and the parameter string is the only thing distinguishing those rows.
+many times. `Target` shows the current attempt’s cluster even when the
+parameters of two calls are identical. An older run with no target reads
+`not recorded`.
 
 Example:
 
 ```text
-1   Solver GPU      --mesh=64    Succeeded   10:24:32   00:01:12   Open
-2   Solver GPU      --mesh=128   Succeeded   10:24:32   00:03:45   Open
-3   Solver GPU      --mesh=256   Running     10:24:32   00:06:31   —
-4   Solver GPU      --mesh=512   Running     10:24:32   00:06:31   —
-5   Post Process    --all        Failed      10:24:32   00:00:07   Open
-6   Generate Report --summary    Succeeded   10:24:32   00:00:44   Open
+1   Solver GPU      alpha  --mesh=64    Succeeded   10:24:32   00:01:12   Open
+2   Solver GPU      beta   --mesh=128   Succeeded   10:24:32   00:03:45   Open
+3   Solver GPU      alpha  --mesh=256   Running     10:24:32   00:06:31   —
+4   Solver GPU      beta   --mesh=512   Running     10:24:32   00:06:31   —
+5   Post Process    alpha  --all        Failed      10:24:32   00:00:07   Open
+6   Generate Report alpha  --summary    Succeeded   10:24:32   00:00:44   Open
 ```
 
-All start times are effectively identical, because all calls are dispatched
-together. This is expected — do not treat staggered start times as a goal.
+Calls are dispatched together. Launch times may differ because each
+target can require a separate deployment, and one job deploys to its
+targets in sequence.
 
 Sort by `Call` index by default. Sorting by status or duration is P1.
 
@@ -99,12 +103,15 @@ Clicking a row opens Campaign Child-Run Detail.
 except `Succeeded`. Each starts a new run of the call's job that takes the
 call's place in this campaign run (convention §8.5):
 
-- **Start over** starts it at once with exactly the call's values; the
-  refusal of values the job no longer takes is a modal, as in the history.
-  The page stays, and the row turns to the new run.
+- **Start over** starts it at once with exactly the call's values and target
+  cluster; the refusal of values the job no longer takes is a modal, as in
+  the history. The page stays, and the row turns to the new run. When the job
+  no longer lists the call's target cluster, the Start page opens as Refill
+  opens it, with the target cluster to select (§15.6).
 - **Refill** opens the job's Start page (§15) with the call's values filled
-  in, as far as the job's parameters as they are now allow, and says that the
-  run will replace this call.
+  in, as far as the job's parameters as they are now allow, and its target
+  cluster while the job still lists it, and says that the run will replace
+  this call.
 
 On any other row both are disabled, and the menu's first line says why: the
 call is still running, or it succeeded. A locked campaign report disables
