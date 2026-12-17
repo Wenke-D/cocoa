@@ -1,57 +1,9 @@
+import "alors/electron.alors"
 import "alors/mcp.alors" as mcp
-
-electron := cocoa-electron
 
 mcp: mcp::gate
 
-# `--profile dev` has its own session, lock and socket, so it opens beside an
-# installed cocoa rather than handing over to it. VSCode terminals leak
-# ELECTRON_RUN_AS_NODE, which makes Electron start as a bare node and never
-# open a window.
-dev:
-    cd {{electron}}
-    env -u ELECTRON_RUN_AS_NODE npm run dev -- -- --profile dev
+gate::all: gate, mcp
 
-# npm owns the sequence (format, lint, types, tests, cheapest failure first)
-# so there is one definition of it, not two.
-gate:
-    cd {{electron}}
-    npm run gate
-
-gate::all: gate, mcp::gate
-    echo "both trees are clean"
-
-test:
-    cd {{electron}}
-    npm test
-
-# svelte-check on the renderer, tsc on main and preload.
-check:
-    cd {{electron}}
-    npm run check
-
-lint:
-    cd {{electron}}
-    npm run lint
-
-fmt:
-    cd {{electron}}
-    npm run format
-
-build:
-    cd {{electron}}
-    npm run build
-
-# Unsigned, into cocoa-electron/release.noindex/.
-package:
-    cd {{electron}}
-    npm run package
-
-# Linux only. The script's docstring says how to undo it.
-install: package
-    python3 {{electron}}/scripts/install.py
-
-# Screenshots land in cocoa-electron/.drive/shots/.
-drive scenario: build
-    cd {{electron}}
-    env -u ELECTRON_RUN_AS_NODE npm run drive "scripts/scenarios/$scenario.mjs"
+# The agent scenario launches the local debug binary over stdio.
+drive::agent: mcp::build, drive agent

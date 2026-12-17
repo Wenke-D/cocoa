@@ -47,19 +47,30 @@ cd cocoa-mcp  && cargo build && cargo test   # the MCP server; serde_json only
 
 ## Or through alors
 
-`tasks.alors` in the repository root wraps all of the above, so two trees with
-two build systems answer to one verb. It reads only the current directory's task
-file, so run it **from the root**:
+Run `alors` **from the repository root**. The root `tasks.alors` combines
+the desktop tasks in `alors/electron.alors` with the Rust tasks in
+`alors/mcp.alors`. Desktop tasks keep their short names. Rust tasks use
+the `mcp` namespace.
 
 ```bash
-alors                       # list the tasks
+alors                       # validate the task graph and list the tasks
 alors dev                   # the workbench as the `dev` profile, with ELECTRON_RUN_AS_NODE unset for you
+alors fmt check             # check desktop formatting without writing files
+alors test watch            # watch desktop tests
 alors gate                  # the workbench's gate
 alors gate all              # both trees
 alors drive cancel          # build, then drive a scenario
-alors mcp                   # build, lint and test the MCP server
+alors drive agent           # build the MCP binary and workbench, then drive the agent scenario
+alors drive empty-states    # allow time to see the startup screen
+alors package dir           # build an unpacked desktop app
+alors mcp build             # build the MCP server
+alors mcp                   # check Rust formatting, lint and run the tests
 ```
 
-One task per invocation; the tokens after it are its arguments or a subtask. It is a
-convenience over the commands above, never a second definition of them — the
-`gate` task shells out to `npm run gate` rather than restating its sequence.
+Each invocation selects one task. For example, `alors gate all` runs the
+desktop gate and then the MCP gate. The desktop gate delegates to
+`npm run gate` so npm defines the sequence in one place.
+
+For `alors drive agent`, keep the default `cocoa-electron/.drive/` or set
+`DRIVE_DIR` to an absolute path inside `cocoa-electron/`. The MCP server
+uses its working directory to find the window that opened the test library.

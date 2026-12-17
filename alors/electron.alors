@@ -1,0 +1,49 @@
+electron := cocoa-electron
+
+# The dev profile has its own lock and socket. VS Code terminals can set
+# ELECTRON_RUN_AS_NODE, which prevents Electron from opening a window.
+dev:
+    cd "{{electron}}"
+    env -u ELECTRON_RUN_AS_NODE npm run dev -- -- --profile dev
+
+gate:
+    npm --prefix "{{electron}}" run gate
+
+fmt:
+    npm --prefix "{{electron}}" run format
+
+fmt::check:
+    npm --prefix "{{electron}}" run format:check
+
+lint:
+    npm --prefix "{{electron}}" run lint
+
+check:
+    npm --prefix "{{electron}}" run check
+
+test:
+    npm --prefix "{{electron}}" test
+
+test::watch:
+    npm --prefix "{{electron}}" run test:watch
+
+build:
+    npm --prefix "{{electron}}" run build
+
+# The empty-states scenario needs the startup screen to stay visible.
+drive scenario: build
+    cd "{{electron}}"
+    if [ "$scenario" = empty-states ]; then
+        export COCOA_BOOTSTRAP_DELAY_MS="${COCOA_BOOTSTRAP_DELAY_MS:-2500}"
+    fi
+    env -u ELECTRON_RUN_AS_NODE npm run drive "scripts/scenarios/$scenario.mjs"
+
+package:
+    npm --prefix "{{electron}}" run package
+
+package::dir:
+    npm --prefix "{{electron}}" run package:dir
+
+# Linux only. The installer writes to the current user's home directory.
+install: package
+    python3 "{{electron}}/scripts/install.py"
