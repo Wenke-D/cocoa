@@ -33,7 +33,7 @@ pub(crate) fn tools() -> Value {
         },
         {
             "name": "cocoa_list_jobs",
-            "description": "Every Job in the window: name, folder, declared parameters, run tallies.",
+            "description": "Every Job in the window: name, folder, target_clusters, declared parameters, run tallies.",
             "inputSchema": no_arguments,
         },
         {
@@ -43,7 +43,7 @@ pub(crate) fn tools() -> Value {
         },
         {
             "name": "cocoa_job",
-            "description": "One Job and its runs, oldest first. Each run carries file locations (run_dir, record, report, attachments, data) to read directly from disk. For a Job with a postprocess script, `data` is the directory of the run's postprocess data (null while it has none), `postprocess` says how the last postprocess went. A run's `status` names the step it is at or the step that ended it: Deploying or Deploy failed, Starting or Launch failed, Pending/Running/Cancelling then Completed, Failed or Cancelled, Postprocessing or Postprocess failed, Reporting or Report failed, Succeeded. A failed step ends the run. `Failed` means the experiment's execution failed, so the run has no postprocess, report or mail, and `error` has the reason its poll gave; every other `… failed` is a step cocoa ran, with the diagnostic in `error`.",
+            "description": "One Job with its target_clusters and its runs, oldest first, each with its recorded target_cluster. Each run carries file locations (run_dir, record, report, attachments, data) to read directly from disk. For a Job with a postprocess script, `data` is the directory of the run's postprocess data (null while it has none), `postprocess` says how the last postprocess went. A run's `status` names the step it is at or the step that ended it: Deploying or Deploy failed, Starting or Launch failed, Pending/Running/Cancelling then Completed, Failed or Cancelled, Postprocessing or Postprocess failed, Reporting or Report failed, Succeeded. A failed step ends the run. `Failed` means the experiment's execution failed, so the run has no postprocess, report or mail, and `error` has the reason its poll gave; every other `… failed` is a step cocoa ran, with the diagnostic in `error`.",
             "inputSchema": by_name,
         },
         {
@@ -53,11 +53,12 @@ pub(crate) fn tools() -> Value {
         },
         {
             "name": "cocoa_start",
-            "description": "Start a Job or Campaign by name. Every declared parameter must be supplied, shaped as declared (cocoa_job lists them with type, values and description). Every start runs the Job's check first: the run appears Starting at once, or Deploying while a stale Job is deployed first; a check that answers CONFLICT refuses the start with its reason and records nothing. Returns the run id; the run advances as its scripts answer. `mail: true` turns the run's mail on, for an experiment that cocoa_list_jobs or cocoa_list_campaigns shows as `mailable`: when the run finishes and its report lands with nobody stepping in, cocoa mails the report to the recipients the user set for the experiment. Set it only when the user asks for the result by mail. Refused, and nothing started, for an experiment with no mail script.",
+            "description": "Start a Job or Campaign by name. For a Job supply target_cluster, one of its target_clusters. Omit it for a Campaign. Every declared parameter must be supplied, shaped as declared (cocoa_job lists them with type, values and description). Every start runs the Job's check first: the run appears Starting at once, or Deploying while a stale Job is deployed first; a check that answers CONFLICT refuses the start with its reason and records nothing. Returns the run id; the run advances as its scripts answer. `mail: true` turns the run's mail on, for an experiment that cocoa_list_jobs or cocoa_list_campaigns shows as `mailable`: when the run finishes and its report lands with nobody stepping in, cocoa mails the report to the recipients the user set for the experiment. Set it only when the user asks for the result by mail. Refused, and nothing started, for an experiment with no mail script.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "experiment": { "type": "string", "description": "The experiment's name." },
+                    "target_cluster": { "type": "string", "description": "Required for a Job. Select one name from its target_clusters. Omit for Campaigns." },
                     "parameters": {
                         "type": "object",
                         "description": "One value per declared parameter: a string for `string` and `enum` (one of its `values`), a non-empty array of strings for a `list` of either. Nothing is coerced; a yes/no parameter is an enum whose value is the word.",
@@ -156,10 +157,14 @@ pub(crate) fn call_tool(name: &str, arguments: &Value) -> Result<Value, (i64, St
                 .get("mail")
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
+            let mut body = json!({ "parameters": parameters, "mail": mail });
+            if let Some(target) = arguments.get("target_cluster") {
+                body["target_cluster"] = target.clone();
+            }
             http(
                 "POST",
                 &format!("/experiments/{}/runs", percent_encode(experiment)),
-                Some(json!({ "parameters": parameters, "mail": mail }).to_string()),
+                Some(body.to_string()),
             )
         }
         "cocoa_send_mail" => {

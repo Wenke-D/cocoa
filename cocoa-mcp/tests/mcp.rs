@@ -61,7 +61,10 @@ fn serve_at(path: std::path::PathBuf) -> Stub {
             };
             let (status, body) = match request.route.as_str() {
                 "GET /jobs" => (200, json!([{ "name": "solver" }]).to_string()),
-                "POST /experiments/solver/runs" => (201, json!({ "run_id": "9" }).to_string()),
+                "POST /experiments/solver/runs" => (
+                    201,
+                    json!({ "run_id": "9", "received": request.body }).to_string(),
+                ),
                 "POST /experiments/my%20solver/runs/9/cancel" => {
                     (202, json!({ "run_id": "9" }).to_string())
                 }
@@ -236,13 +239,19 @@ fn the_mcp_binary_serves_the_socket_as_tools() {
         &mut stdin,
         json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call",
                 "params": { "name": "cocoa_start",
-                            "arguments": { "experiment": "solver",
+                            "arguments": { "experiment": "solver", "target_cluster": "beta",
                                            "parameters": { "size": "1" } } } }),
     );
     let reply = read_reply(&mut lines);
     assert_eq!(reply["result"]["isError"], false, "{reply}");
     let text = reply["result"]["content"][0]["text"].as_str().unwrap();
-    assert!(text.contains("run_id"), "{text}");
+    let response: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(response["run_id"], "9");
+    let received: Value = serde_json::from_str(response["received"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        received,
+        json!({"target_cluster":"beta", "parameters":{"size":"1"}, "mail":false})
+    );
 
     // Requests are made from the working directory, escaped for a header...
     let from = |reply: &Value| -> Value {
