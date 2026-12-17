@@ -20,7 +20,7 @@ Each experiment has a `cocoa.toml` file that defines its parameters and scripts.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="doc/manual/images/workbench-dark.png">
-  <img alt="The cocoa desktop workbench with the experiment explorer and run details" src="doc/manual/images/workbench-light.png">
+  <img alt="The cocoa job overview with parameters and a shared run history for you and your agent" src="doc/manual/images/workbench-light.png">
 </picture>
 
 ## Examples

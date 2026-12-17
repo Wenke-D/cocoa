@@ -5,7 +5,10 @@ A **Human** defines the experiment and decides which runs to perform.
 An **Agent** can carry out those instructions. Both use the same experiment
 definitions, see the same run history and read the same reports.
 
-![The cocoa workbench](images/workbench-light.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/workbench-dark.png">
+  <img alt="The cocoa job overview with parameters and a shared run history for you and your agent" src="images/workbench-light.png">
+</picture>
 
 ## Experiments and runs
 
