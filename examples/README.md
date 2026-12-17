@@ -1,38 +1,88 @@
-# Bundled example experiments
+# cocoa examples
 
-These folders are real cocoa experiments in miniature: each one has a
-`cocoa.toml` manifest and its own scripts, and the app runs them exactly like
-any other folder — no cluster needed. Opening this directory lets you watch the
-engine's true behaviour end to end: launches, polls, reports, cancellations,
-UNREACHABLE recovery, and campaign fan-out.
+Open this directory as a workspace to try four jobs and one campaign.
+The scripts simulate a scheduler and two targets, `local` and `beta`, on
+your computer. You can run all five experiments without a cluster, a GPU
+or an AI agent.
 
-## Using them
+## Run a job from the desktop
+
+On macOS or Linux, start from the repository root with Node.js 24, npm and
+Python 3 installed.
 
 ```bash
-cd cocoa-electron && npm run dev
+cd cocoa-electron
+npm ci
+env -u ELECTRON_RUN_AS_NODE npm run dev
 ```
 
-Click **Open Folder** and pick this `examples/` directory. cocoa finds the five
-experiments below it ([convention §5](../doc/spec/convention/05-workspace.md)).
+1. Click **Open Folder** and choose the repository's `examples/` folder.
+2. Select **solver-gpu** and click **Launch**. Choose `local` as the target
+   cluster, enter `64` for `nodes` and `0` for `gpu`, then click **Launch**.
+3. After about 30 seconds, the run should show **Succeeded**. Check the
+   verdict on the run page and click **Open** for the full HTML report.
 
-The scripts simulate a scheduler with timers, so statuses advance on their own
-while the app polls every few seconds.
+**Succeeded** tells you that the run finished and produced a report.
+**PASS** means the mock solver met the convergence criterion. Its residual
+of `2.1e-07` is below the tolerance of `1e-06`.
 
-## What each folder demonstrates
+## Run the same experiment with your agent
 
-| Folder | Behaviour |
+Keep the examples workspace open. In a second terminal at the repository
+root, build the [MCP server](../cocoa-mcp/) with Rust 1.95 or later.
+
+```bash
+cargo build --manifest-path cocoa-mcp/Cargo.toml
+```
+
+[Register the server with your MCP client](../doc/manual/agents.md#connection-setup)
+and give your agent the [cocoa instructions](../manual.ai.md). Ask it to open
+the same `examples/` folder in cocoa, then send this request.
+
+> Run `solver-gpu` once on `beta` with 64 nodes and GPU 0. Tell me the run ID
+> and whether the residual is below the tolerance.
+
+In the `solver-gpu` history, look for two runs with identical arguments.
+
+| Target | Arguments | By |
+|---|---|---|
+| `beta` | `--gpu 0 --nodes 64` | agent |
+| `local` | `--gpu 0 --nodes 64` | you |
+
+Open the `beta` run to check your agent's answer against the report.
+
+To try a different node count, right-click either run in the history and
+choose **Refill**. Change `nodes` and launch a new run.
+
+## Explore the experiments
+
+| Experiment | What to try |
 |---|---|
-| `jobs/solver-gpu` | Healthy job. `PENDING` → `RUNNING` (15 s) → `COMPLETED` (30 s) → report. Its report has both formats, each for its own reading: a one-line verdict in `.txt`, shown on the run's page as it is, and the long read in `.html`, opened from there (convention §11). It attaches its status history as `history.csv`; its `visualize` opens the HTML report in the browser. Its `mail` sends the verdict as the subject and the text report as the body. Choose `local` or `beta` at Launch. Both are simulated on this computer. Its check compares `deployed/<target>/solver.cfg` with `solver.cfg`: the first start deploys (`DEPLOYING`, 2 s), later ones launch at once, and editing `solver.cfg` makes the next start deploy again — or be refused with `CONFLICT` while one of its runs on that target is still active. |
-| `jobs/flaky-solver` | Same lifecycle, but between 5–10 s the poll reports `UNREACHABLE` (`squeue: connection timed out`), then recovers. Its report is HTML only, so the run's page shows just the button that opens it. |
-| `jobs/failing-solver` | Launch with `mode=fail` and the poll reports `FAILED` at 8 s, with the reason. The run ends `FAILED` there: its execution failed, so cocoa runs no report for it. Launch with `mode=ok` and the run completes and gets a plain-text report, shown on the run's page. |
-| `jobs/postprocess-solver` | Job with a `[postprocess]` script (convention §7.9). The run completes at 10 s. The postprocess then takes 2 s and writes `residuals.csv` and `summary.json` to the run's data directory, and the report reads only those data. The run's page has a `Data` row, and **Regenerate** has two modes. **Report only** keeps the `data reduced` time in the report, and **Postprocess and report** gives a new time. Launch with `reduce=fail-once` and the first postprocess fails: the run ends `POSTPROCESS_FAILED` with no data and no report. **Postprocess and report** then carries it to `SUCCEEDED`. |
-| `campaigns/nightly-benchmark` | Fans out to three instances (one `solver-gpu` on each target, one `flaky-solver`) at once and produces a campaign report when all members succeed. Its `mail` carries that report. |
+| [solver-gpu](jobs/solver-gpu/) | Run on each target and compare the text verdict, HTML report and attached `history.csv`. |
+| [flaky-solver](jobs/flaky-solver/) | Watch the scheduler time out between 5 and 10 seconds. cocoa keeps polling and recovers from `UNREACHABLE`. This job produces only an HTML report. |
+| [failing-solver](jobs/failing-solver/) | Set `mode=fail` to see a failure after 8 seconds with no report. Run again with `mode=ok` to get a text report. |
+| [postprocess-solver](jobs/postprocess-solver/) | Set `reduce=fail-once` to trigger `POSTPROCESS_FAILED`. Choose **Regenerate** and then **Postprocess and report** to recover. Look for `residuals.csv` and `summary.json` in the run's data directory. |
+| [nightly-benchmark](campaigns/nightly-benchmark/) | Launch the campaign and follow its three jobs. The [plan](campaigns/nightly-benchmark/plan.sh) starts one solver on each target and one flaky solver. When all three succeed, open the campaign report. |
 
-The submitted ids look like `slurm-<run id>`; the mock poll reads each run's
-record and derives its status from how long ago it started. Cancelling a run
-moves it to `CANCELLING`, and the next poll confirms `CANCELLED`.
+## How the simulation works
 
-Everything the mock scripts write lives inside the folder's own `runs/` and
-`report/` directories, exactly like a real experiment — and, for
-`solver-gpu`'s deploy, its `deployed/` directory, the "intended place" a real
-deploy would copy to on a cluster.
+The mock scheduler assigns IDs of the form `slurm-<run id>`. The poll
+script reads the run record and uses elapsed time to simulate progress.
+For `solver-gpu`, the run starts in `PENDING`, changes to `RUNNING` after
+15 seconds and reaches `COMPLETED` after 30 seconds. If you cancel a run,
+the next poll confirms the change from `CANCELLING` to `CANCELLED`.
+
+On the first launch of `solver-gpu` on each target, deployment takes about
+two seconds. Later launches compare `solver.cfg` with
+`deployed/<target>/solver.cfg`. Editing the source file triggers another
+deployment unless a run is active on that target, in which case cocoa
+reports `CONFLICT`.
+
+Each experiment keeps its run records under `runs/` and reports under
+`report/`. The solver's visualization script opens its HTML report in a
+browser. Its mail script uses the verdict as the subject and the text
+report as the body. The campaign's mail script sends the campaign report.
+
+See the [user manual](../doc/manual/overview.md) for run status and
+[the authoring guide](../doc/manual/authoring.md) to write your own
+experiments.
