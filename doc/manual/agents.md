@@ -166,7 +166,7 @@ Human which setting is required. The Human manages both in the workbench.
 
 ## Connection setup
 
-The Human builds the bundled MCP server with `alors mcp::build` from the
+The Human builds the bundled MCP server with `alors mcp build` from the
 repository root or `cargo build` in `cocoa-mcp/`. The Human then registers
 the binary in the MCP client.
 

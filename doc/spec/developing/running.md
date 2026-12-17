@@ -60,6 +60,6 @@ alors drive cancel          # build, then drive a scenario
 alors mcp                   # build, lint and test the MCP server
 ```
 
-One task per invocation; tokens after it are arguments or a subcommand. It is a
+One task per invocation; the tokens after it are its arguments or a subtask. It is a
 convenience over the commands above, never a second definition of them — the
 `gate` task shells out to `npm run gate` rather than restating its sequence.

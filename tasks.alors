@@ -1,37 +1,23 @@
-# cocoa tasks. `alors` with no arguments lists them.
-#
-# Run it from the repository root — alors reads the tasks.alors in the current
-# directory and never looks upward, so this file is the whole surface.
-#
-# Bare tasks act on `cocoa-electron/`, because that is cocoa (doc/spec/product/). The
-# MCP server lives under its own namespace: `alors mcp ...`.
-#
-# The exit code is the verdict for every task here — read that, not the output.
-# A summary line like "13 passed; 1 failed" still contains the word "passed",
-# and a run that greps for it will call a red suite green.
+import "alors/mcp.alors" as mcp
 
 electron := cocoa-electron
-mcp := cocoa-mcp
 
+mcp: mcp::gate
 
-# --- the workbench -----------------------------------------------------------
-
-# Run it, as the `dev` profile: its own session, lock and socket, so it opens
-# beside an installed cocoa rather than handing over to it. A folder open in
-# both is acted on by both. `env -u` because VSCode terminals leak
+# `--profile dev` has its own session, lock and socket, so it opens beside an
+# installed cocoa rather than handing over to it. VSCode terminals leak
 # ELECTRON_RUN_AS_NODE, which makes Electron start as a bare node and never
 # open a window.
 dev:
     cd {{electron}}
     env -u ELECTRON_RUN_AS_NODE npm run dev -- -- --profile dev
 
-# The gate before committing: format, lint, types, tests, cheapest failure
-# first. npm owns the sequence so there is one definition of it, not two.
+# npm owns the sequence (format, lint, types, tests, cheapest failure first)
+# so there is one definition of it, not two.
 gate:
     cd {{electron}}
     npm run gate
 
-# Both trees, for a change that crosses them.
 gate::all: gate, mcp::gate
     echo "both trees are clean"
 
@@ -39,7 +25,7 @@ test:
     cd {{electron}}
     npm test
 
-# Types only: svelte-check on the renderer, tsc on main and preload.
+# svelte-check on the renderer, tsc on main and preload.
 check:
     cd {{electron}}
     npm run check
@@ -95,39 +81,7 @@ install: package
     gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
     echo "installed $HOME/.local/bin/cocoa — run it as 'cocoa', or find it in Activities"
 
-# Drive the built app under Playwright and watch it work — the path a test
-# cannot take. Scenario is a name from cocoa-electron/scripts/scenarios/:
-#
-#     alors drive cancel
-#     alors drive campaign-child
-#
 # Screenshots land in cocoa-electron/.drive/shots/.
-drive scenario:
+drive scenario: build
     cd {{electron}}
-    npm run build
-    env -u ELECTRON_RUN_AS_NODE npm run drive scripts/scenarios/{{scenario}}.mjs
-
-
-# --- the MCP server ----------------------------------------------------------
-
-# Build and test it. The binary an agent's MCP client launches; it speaks only
-# the §43.2 socket, so it drives the workbench unchanged (doc/spec/agent/43-agent-interface.md).
-mcp: mcp::gate
-
-mcp::build:
-    cd {{mcp}}
-    cargo build
-
-mcp::test:
-    cd {{mcp}}
-    cargo test
-
-mcp::gate:
-    cd {{mcp}}
-    cargo fmt --all -- --check
-    cargo clippy --all-targets -- -D warnings
-    cargo test
-
-mcp::fmt:
-    cd {{mcp}}
-    cargo fmt --all
+    env -u ELECTRON_RUN_AS_NODE npm run drive "scripts/scenarios/$scenario.mjs"

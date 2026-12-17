@@ -42,7 +42,7 @@ Invoking this skill means: find them all, do them, clean them up.
    should decide direction first: leave its markers in place, skip it, and
    put the question in the report instead of guessing.
 5. **Gate.** Run `npm run gate` in `cocoa-electron/` (or `alors gate` from the
-   repository root; `alors gate::all` when a change crossed trees). The exit
+   repository root; `alors gate all` when a change crossed trees). The exit
    code is the verdict, not the output text. When a change touches behavior a
    drive scenario covers, run that scenario too.
 6. **Report per requirement**: where it was, what it asked, what was done —

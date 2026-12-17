@@ -1,0 +1,25 @@
+# Bodies run from the repository root, not from alors/.
+
+mcp := cocoa-mcp
+
+build:
+    cd {{mcp}}
+    cargo build
+
+test:
+    cd {{mcp}}
+    cargo test
+
+lint:
+    cd {{mcp}}
+    cargo clippy --all-targets -- -D warnings
+
+fmt:
+    cd {{mcp}}
+    cargo fmt --all
+
+fmt::check:
+    cd {{mcp}}
+    cargo fmt --all -- --check
+
+gate: fmt::check, lint, test
