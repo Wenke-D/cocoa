@@ -60,8 +60,8 @@ const DEV_BIN =
 
 const PACKAGED_BIN =
   process.platform === 'darwin'
-    ? path.join(APP_DIR, `release/mac-${process.arch}/cocoa.app/Contents/MacOS/cocoa`)
-    : path.join(APP_DIR, `release/linux-unpacked/cocoa`)
+    ? path.join(APP_DIR, `release.noindex/mac-${process.arch}/cocoa.app/Contents/MacOS/cocoa`)
+    : path.join(APP_DIR, `release.noindex/linux-unpacked/cocoa`)
 
 const ELECTRON_BIN = PACKAGED ? PACKAGED_BIN : DEV_BIN
 

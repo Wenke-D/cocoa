@@ -9,7 +9,10 @@ copyright: cocoa
 
 directories:
   # electron-vite writes here; `build/` holds the icon electron-builder reads.
-  output: release
+  # `.noindex` keeps Spotlight out of the directory: an indexed `cocoa.app`
+  # here shows up in the macOS launcher as a second cocoa beside the installed
+  # one.
+  output: release.noindex
   buildResources: build
 
 # The renderer, the preload and the main bundle, plus the two runtime

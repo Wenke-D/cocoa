@@ -3,4 +3,4 @@ out/
 dist/
 *.log
 .drive/
-release/
+release.noindex/

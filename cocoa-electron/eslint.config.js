@@ -16,7 +16,7 @@ export default ts.config(
       'node_modules/',
       'out/',
       'dist/',
-      'release/',
+      'release.noindex/',
       '.drive/',
       'coverage/',
       '*.config.js',
