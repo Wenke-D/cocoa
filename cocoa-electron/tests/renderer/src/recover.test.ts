@@ -73,7 +73,14 @@ describe('a dispatched run seen through its campaign', () => {
     send({
       kind: 'campaign-run-upserted',
       run: campaign_run('7', 'nightly', [
-        { index: 0, job_id: 'solver', parameters: '', run_id: '8', attempts: [] }
+        {
+          index: 0,
+          job_id: 'solver',
+          target_cluster: 'local',
+          parameters: '',
+          run_id: '8',
+          attempts: []
+        }
       ])
     })
     send({ kind: 'job-run-upserted', run: job_run('8', 'solver') })

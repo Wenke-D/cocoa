@@ -15,6 +15,7 @@ describe('reads', () => {
           { name: 'nodes', type: 'string', values: null, list: false, description: 'the nodes' },
           { name: 'gpu', type: 'string', values: null, list: false, description: 'the gpu' }
         ],
+        target_clusters: ['local'],
         mailable: false,
         runs: 2,
         active: 1
@@ -35,7 +36,8 @@ describe('reads', () => {
       kind: string
       runs: { id: string; location: { run_dir: string; record: string; report: string | null } }[]
     }
-    expect(detail.kind).toBe('job')
+    expect(detail).toMatchObject({ kind: 'job', target_clusters: ['local'] })
+    expect(detail.runs[0]).toMatchObject({ target_cluster: 'local' })
     expect(detail.runs.map((run) => run.id)).toEqual(['0', '1'])
     expect(detail.runs[0].location).toEqual({
       run_dir: `${FOLDER}/runs/0`,
@@ -131,7 +133,14 @@ describe('reads', () => {
       }[]
     }
     expect(detail.runs[0].calls).toEqual([
-      { call: 0, job: 'solver-gpu', parameters: '--nodes 4', run_id: '0', attempts: [] }
+      {
+        call: 0,
+        job: 'solver-gpu',
+        target_cluster: 'local',
+        parameters: '--nodes 4',
+        run_id: '0',
+        attempts: []
+      }
     ])
     expect(detail.runs[0].location.members).toBe(`${CAMPAIGN_FOLDER}/runs/2/members.json`)
   })

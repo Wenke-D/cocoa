@@ -85,7 +85,7 @@ describe('a workspace an older cocoa left', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'carried-over')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
     await refresh_to_rest(cocoa)
@@ -93,9 +93,11 @@ describe('a workspace an older cocoa left', () => {
 
     const old = JSON.parse(read_text(record_path(job, run_id))) as {
       status: string
+      target_cluster?: string
       error?: string
       history: { status: string; at: string }[]
     }
+    delete old.target_cluster
     old.history = old.history.slice(0, -2)
     old.history.push({ status: 'ANALYZING', at: old.history[0].at })
     old.history.push({ status: 'ERROR', at: old.history[0].at })
@@ -107,6 +109,7 @@ describe('a workspace an older cocoa left', () => {
     expect(reopened.job(job).runs.record(run_id).status).toBe('REPORT_FAILED')
     const run = build_world(reopened, null).job_runs[job][String(run_id)]
     expect(run).toMatchObject({
+      target_cluster: null,
       status: 'Report failed',
       error: 'report script exploded',
       report_rerunnable: true
@@ -116,6 +119,6 @@ describe('a workspace an older cocoa left', () => {
     await refresh_to_rest(reopened)
     expect(reopened.job(job).runs.record(run_id).status).toBe('SUCCEEDED')
     // Written again, the record is in today's words on disk too.
-    expect(read_text(record_path(job, run_id))).not.toMatch(/ERROR|ANALYZING/)
+    expect(read_text(record_path(job, run_id))).not.toMatch(/ERROR|ANALYZING|target_cluster/)
   })
 })

@@ -17,7 +17,7 @@ describe('build_world', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'solver-gpu')
     const cocoa = engine(dir)
-    await cocoa.start_job(job, { size: '256' }, { gpu: '0' }, 'human')
+    await cocoa.start_job(job, 'local', { size: '256' }, { gpu: '0' }, 'human')
     await settle(cocoa)
 
     const world = build_world(cocoa, '2026-08-19T10:00:00.000+02:00')
@@ -51,6 +51,7 @@ describe('build_world', () => {
     expect(world.job_runs[job]['0']).toMatchObject({
       id: '0',
       job_id: job,
+      target_cluster: 'local',
       origin: 'Human',
       ended_at: null,
       parameters: '--gpu 0 --size 256',
@@ -67,7 +68,7 @@ describe('build_world', () => {
     const job = job_folder(dir, 'history')
     const cocoa = engine(dir)
     for (const size of ['1', '2', '3']) {
-      await cocoa.start_job(job, { size }, { gpu: '0' }, 'human')
+      await cocoa.start_job(job, 'local', { size }, { gpu: '0' }, 'human')
     }
     await settle(cocoa)
 
@@ -78,7 +79,7 @@ describe('build_world', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'reported')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
     await poll_job(cocoa, job)
@@ -109,7 +110,7 @@ describe('build_world', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'failing')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'FAILED diverged')
     await poll_job(cocoa, job)
@@ -129,7 +130,7 @@ describe('build_world', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'report-breaks')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
     await poll_job(cocoa, job)
@@ -155,7 +156,7 @@ describe('build_world', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'flaky')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
     await poll_job(cocoa, job)
@@ -209,6 +210,7 @@ describe('build_world', () => {
       {
         index: 0,
         job_id: job,
+        target_cluster: 'local',
         parameters: '--gpu 0 --size 256',
         run_id: String(start.members[0].run_id),
         attempts: []
@@ -216,6 +218,7 @@ describe('build_world', () => {
       {
         index: 1,
         job_id: job,
+        target_cluster: 'local',
         parameters: '--gpu 0 --size 256',
         run_id: String(start.members[1].run_id),
         attempts: []
@@ -241,7 +244,7 @@ describe('build_world', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'queued')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'PENDING')
     await poll_job(cocoa, job)

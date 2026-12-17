@@ -18,6 +18,7 @@ function entity(id: string, extra: Partial<Entity> = {}): Entity {
     parameters: [
       { name: 'size', type: 'string', values: null, list: false, description: 'the size' }
     ],
+    target_clusters: ['local'],
     mailable: false,
     ...extra
   }
@@ -27,6 +28,7 @@ function job_run(id: string, extra: Partial<JobRun> = {}): JobRun {
   return {
     id,
     job_id: 'solver',
+    target_cluster: 'local',
     origin: 'Human',
     started_at: '2026-08-19T10:00:00.000+02:00',
     running_at: null,
@@ -180,7 +182,16 @@ describe('diff_worlds', () => {
     const before = world_of({ campaign_runs: campaign_runs(campaign_run('1')) })
     const replanned = campaign_run('1', {
       plan: {
-        steps: [{ index: 0, job_id: 'solver', parameters: '--size 256', run_id: '2', attempts: [] }]
+        steps: [
+          {
+            index: 0,
+            job_id: 'solver',
+            target_cluster: 'local',
+            parameters: '--size 256',
+            run_id: '2',
+            attempts: []
+          }
+        ]
       }
     })
     expect(diff_worlds(before, world_of({ campaign_runs: campaign_runs(replanned) }))).toEqual([

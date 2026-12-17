@@ -95,11 +95,22 @@ export async function run({ page, shot, log, wait_text, socket_path }) {
   log('GET /jobs/solver-gpu →', detail.status, 'parameters', JSON.parse(detail.text).parameters)
 
   // A start over the socket, while the window watches.
+  for (const target_cluster of [undefined, 'not-offered']) {
+    const refused = await call(
+      socket_path,
+      'POST',
+      '/experiments/solver-gpu/runs',
+      JSON.stringify({ target_cluster, parameters: { nodes: '8', gpu: '1' } })
+    )
+    if (refused.status !== 400) {
+      throw new Error('Agent accepted a missing or invalid target')
+    }
+  }
   const started = await call(
     socket_path,
     'POST',
     '/experiments/solver-gpu/runs',
-    JSON.stringify({ parameters: { nodes: '8', gpu: '1' } })
+    JSON.stringify({ target_cluster: 'local', parameters: { nodes: '8', gpu: '1' } })
   )
   log('POST /experiments/solver-gpu/runs →', started.status, started.text)
   if (started.status !== 201) {
@@ -122,6 +133,9 @@ export async function run({ page, shot, log, wait_text, socket_path }) {
   const read_back = JSON.parse((await call(socket_path, 'GET', '/jobs/solver-gpu')).text)
   const run = read_back.runs.find((candidate) => candidate.id === run_id)
   log('the job detail says run', run_id, 'is', run.status, 'origin', JSON.stringify(run.origin))
+  if (run.target_cluster !== 'local' || !read_back.target_clusters.includes('beta')) {
+    throw new Error('Job detail lost the target or the available clusters')
+  }
   if (run.origin !== 'Agent') {
     throw new Error(`origin is ${JSON.stringify(run.origin)}`)
   }
@@ -152,7 +166,11 @@ export async function run({ page, shot, log, wait_text, socket_path }) {
       method: 'tools/call',
       params: {
         name: 'cocoa_start',
-        arguments: { experiment: 'solver-gpu', parameters: { nodes: '2', gpu: '0' } }
+        arguments: {
+          experiment: 'solver-gpu',
+          target_cluster: 'local',
+          parameters: { nodes: '2', gpu: '0' }
+        }
       }
     }
   ])
@@ -246,6 +264,7 @@ export async function run({ page, shot, log, wait_text, socket_path }) {
         name: 'cocoa_start',
         arguments: {
           experiment: 'postprocess-solver',
+          target_cluster: 'local',
           parameters: { nodes: '2', reduce: 'fail-once' }
         }
       }

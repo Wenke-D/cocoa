@@ -39,6 +39,8 @@ export async function run({ page, shot, wait_text }) {
   await page.locator('button.start').click()
   await page.locator('form').waitFor({ timeout: 10_000 })
   await page.locator('#param-nodes').fill('8')
+  await page.locator('#target-cluster').click()
+  await page.getByRole('option', { name: 'local', exact: true }).click()
   await page.locator('#param-gpu').fill('0')
   await both(page, shot, 'start')
   await page.locator('button[type="submit"]').click()
@@ -53,6 +55,8 @@ export async function run({ page, shot, wait_text }) {
   })
   await start(page, 'solver-gpu', async () => {
     await page.locator('#param-nodes').fill('16')
+    await page.locator('#target-cluster').click()
+    await page.getByRole('option', { name: 'local', exact: true }).click()
     await page.locator('#param-gpu').fill('1')
   })
   await start(page, 'nightly-benchmark', async () => {

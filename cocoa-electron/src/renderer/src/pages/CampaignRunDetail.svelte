@@ -216,12 +216,14 @@
       <colgroup>
         <col style="width: 68px" />
         <col style="width: 180px" />
+        <col style="width: 110px" />
         <col style="width: 124px" />
         <col />
       </colgroup>
       <thead>
         <tr
-          ><th class="num">#</th><th>Job</th><th>Status</th><th class="over-params">Arguments</th
+          ><th class="num">#</th><th>Job</th><th>Target</th><th>Status</th><th class="over-params"
+            >Arguments</th
           ></tr
         >
       </thead>
@@ -249,6 +251,9 @@
                 >
               {/if}
             </td>
+            <td class="mono" title={step.target_cluster ?? undefined}
+              >{step.target_cluster ?? 'not recorded'}</td
+            >
             <td>
               {#if child !== undefined}
                 <StatusPill status={child.status} health={child.query_health} />

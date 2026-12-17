@@ -25,9 +25,9 @@ describe('run ids', () => {
     const second = job_folder(dir, 'second')
     const cocoa = engine(dir)
 
-    expect(await cocoa.start_job(first, { size: '1' }, { gpu: '0' }, 'human')).toBe(0)
-    expect(await cocoa.start_job(first, { size: '1' }, { gpu: '0' }, 'human')).toBe(1)
-    expect(await cocoa.start_job(second, { size: '1' }, { gpu: '0' }, 'human')).toBe(0)
+    expect(await cocoa.start_job(first, 'local', { size: '1' }, { gpu: '0' }, 'human')).toBe(0)
+    expect(await cocoa.start_job(first, 'local', { size: '1' }, { gpu: '0' }, 'human')).toBe(1)
+    expect(await cocoa.start_job(second, 'local', { size: '1' }, { gpu: '0' }, 'human')).toBe(0)
     await settle(cocoa)
   })
 
@@ -54,7 +54,7 @@ describe('run ids', () => {
     )
 
     const cocoa = engine(dir)
-    expect(await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')).toBe(1)
+    expect(await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')).toBe(1)
     await settle(cocoa)
 
     const kept = JSON.parse(read_text(arrived, 'run.json')) as { submission_id: string }
@@ -67,8 +67,8 @@ describe('records are read once, at first sight', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'mixed-history')
     const cocoa = engine(dir)
-    await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
-    await cocoa.start_job(job, { size: '2' }, { gpu: '1' }, 'human')
+    await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
+    await cocoa.start_job(job, 'local', { size: '2' }, { gpu: '1' }, 'human')
     await settle(cocoa)
 
     hand_edit(record_path(job, 0), '{ not json')
@@ -88,7 +88,7 @@ describe('records are read once, at first sight', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'edited-by-hand')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
 
     const record = { ...cocoa.job(job).runs.record(run_id), status: 'CANCELLED' as const }

@@ -25,6 +25,7 @@ export function entity(id: string, kind: 'Job' | 'Campaign' = 'Job'): Entity {
     path: `~/exp/${id}`,
     manifest: 'Valid',
     parameters: [],
+    target_clusters: ['local'],
     mailable: false
   }
 }
@@ -33,6 +34,7 @@ export function job_run(id: string, job_id: string, extra: Partial<JobRun> = {})
   return {
     id,
     job_id: job_id,
+    target_cluster: 'local',
     origin: 'Human',
     started_at: `2026-08-19T10:0${id}:00.000+02:00`,
     running_at: null,

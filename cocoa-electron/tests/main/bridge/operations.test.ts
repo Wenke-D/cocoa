@@ -37,7 +37,7 @@ describe('start_run', () => {
     const job = job_folder(dir, 'solver-gpu')
     const cocoa = engine(dir)
 
-    const result = await start_run(cocoa, 'solver-gpu', { size: '256', gpu: '0' })
+    const result = await start_run(cocoa, 'solver-gpu', { size: '256', gpu: '0' }, 'local')
     expect(result).toEqual({ ok: true, run_id: '0' })
     await settle(cocoa)
 
@@ -53,7 +53,7 @@ describe('start_run', () => {
     const campaign = campaign_folder(dir, 'sweep', ['member'])
     const cocoa = engine(dir)
 
-    const result = await start_run(cocoa, 'sweep', { mesh: 'fine' })
+    const result = await start_run(cocoa, 'sweep', { mesh: 'fine' }, null)
     expect(result.ok).toBe(true)
     await settle(cocoa)
     expect(cocoa.campaign(campaign).runs.all()).toHaveLength(1)
@@ -67,12 +67,16 @@ describe('start_run', () => {
     const cocoa = engine(dir)
 
     const parameters = { size: '256', gpu: '0' }
-    expect(await start_run(cocoa, 'mailed', parameters, 'human', undefined, true)).toEqual({
-      ok: true,
-      run_id: '0'
-    })
+    expect(await start_run(cocoa, 'mailed', parameters, 'local', 'human', undefined, true)).toEqual(
+      {
+        ok: true,
+        run_id: '0'
+      }
+    )
     // No mail script is no reason to refuse the start.
-    expect((await start_run(cocoa, 'plain', parameters, 'human', undefined, true)).ok).toBe(true)
+    expect(
+      (await start_run(cocoa, 'plain', parameters, 'local', 'human', undefined, true)).ok
+    ).toBe(true)
     await settle(cocoa)
 
     expect(cocoa.job(mailed).runs.record(0).mail).toEqual({ on: true })
@@ -81,7 +85,7 @@ describe('start_run', () => {
 
   it('refuses an unknown name without throwing', async () => {
     const cocoa = engine(temp_dir())
-    expect(await start_run(cocoa, 'ghost', {})).toEqual({
+    expect(await start_run(cocoa, 'ghost', {}, null)).toEqual({
       ok: false,
       message: 'no experiment named `ghost` in the open folder'
     })
@@ -92,7 +96,7 @@ describe('start_run', () => {
     const job = job_folder(dir, 'picky')
     const cocoa = engine(dir)
 
-    const result = await start_run(cocoa, 'picky', { size: '', gpu: '0' })
+    const result = await start_run(cocoa, 'picky', { size: '', gpu: '0' }, 'local')
     expect(result.ok).toBe(false)
     expect(result.ok === false && result.message).toContain('size')
     // A refused start burns nothing.
@@ -105,7 +109,7 @@ describe('delete', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'solver')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
     await poll_job(cocoa, job)
@@ -134,7 +138,7 @@ describe('cancel', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'stoppable')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
     await poll_job(cocoa, job)
@@ -154,7 +158,7 @@ describe('cancel', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'stubborn')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
     await poll_job(cocoa, job)
@@ -170,7 +174,7 @@ describe('cancel', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'done')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
     await poll_job(cocoa, job)
@@ -277,19 +281,21 @@ describe('start_run in a campaign call’s place', () => {
     await refresh_to_rest(cocoa)
     const replaces = { campaign_id: campaign, campaign_run_id: String(start.run_id), run_id: '0' }
 
-    expect(await start_run(cocoa, 'nightly', { mesh: 'fine' }, 'human', replaces)).toEqual({
+    expect(await start_run(cocoa, 'nightly', { mesh: 'fine' }, null, 'human', replaces)).toEqual({
       ok: false,
       message: "only a job's run takes a campaign call's place"
     })
     expect(
-      await start_run(cocoa, 'member', { size: '1', gpu: '0' }, 'human', {
+      await start_run(cocoa, 'member', { size: '1', gpu: '0' }, 'local', 'human', {
         ...replaces,
         run_id: '../0'
       })
     ).toEqual({ ok: false, message: 'a campaign call is named by run ids' })
 
     write(job, 'poll-state', 'RUNNING')
-    expect(await start_run(cocoa, 'member', { size: '1', gpu: '0' }, 'human', replaces)).toEqual({
+    expect(
+      await start_run(cocoa, 'member', { size: '1', gpu: '0' }, 'local', 'human', replaces)
+    ).toEqual({
       ok: true,
       run_id: '1'
     })
@@ -305,7 +311,7 @@ describe('rerun_report', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'rerun')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     const target = { entity_id: job, run_id: String(run_id) }
 
@@ -333,7 +339,7 @@ describe('rerun_report', () => {
 
     // A run whose execution failed has nothing to report (§9).
     write(job, 'poll-state', 'FAILED')
-    const failed = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const failed = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     await refresh_to_rest(cocoa)
     expect(rerun_report(cocoa, { entity_id: job, run_id: String(failed) })).toEqual({
@@ -368,7 +374,7 @@ describe('lock_report', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'kept')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     const target = { entity_id: job, run_id: String(run_id) }
 
@@ -401,7 +407,7 @@ describe('rerun_report with a postprocess', () => {
     const plain = job_folder(dir, 'plain')
     const campaign = campaign_folder(dir, 'nightly', ['plain'])
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
@@ -445,7 +451,7 @@ describe('data_location', () => {
     const dir = temp_dir()
     const job = postprocess_job_folder(dir, 'reduced')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     const target = { entity_id: job, run_id: String(run_id) }
     expect(data_location(cocoa, target)).toEqual({
@@ -470,7 +476,7 @@ describe('save_report', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'kept')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     const target = { entity_id: job, run_id: String(run_id) }
     const destination = path.join(temp_dir(), 'copy')
@@ -497,7 +503,7 @@ describe('save_report', () => {
     const dir = temp_dir()
     const job = postprocess_job_folder(dir, 'reduced')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
     await refresh_to_rest(cocoa)
@@ -519,7 +525,7 @@ describe('read_report', () => {
     const dir = temp_dir()
     const job = job_folder(dir, name)
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
     await poll_job(cocoa, job)
@@ -602,7 +608,7 @@ describe('attachments_location', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'attached')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     const target = { entity_id: job, run_id: String(run_id) }
     expect(attachments_location(cocoa, target)).toEqual({
@@ -630,7 +636,7 @@ describe('visualize', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'unviewed')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     const target = { entity_id: job, run_id: String(run_id) }
 

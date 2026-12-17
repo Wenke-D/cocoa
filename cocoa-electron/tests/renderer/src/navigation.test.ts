@@ -24,6 +24,7 @@ describe('the views', () => {
       run: {
         id: '0',
         job_id: 'solver',
+        target_cluster: 'local',
         origin: 'Human',
         started_at: '2026-08-22T22:00:00.000+02:00',
         running_at: null,

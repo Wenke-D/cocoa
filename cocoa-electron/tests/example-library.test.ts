@@ -59,12 +59,12 @@ describe('bundled example library', () => {
     // A healthy job lifecycle through the first polls. Nothing is deployed
     // yet, so the first start deploys (§7.6) before its launch; both scripts
     // run in their own time, and the record settles once they land.
-    const run_id = await cocoa.start_job(solver, { nodes: '64' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(solver, 'local', { nodes: '64' }, { gpu: '0' }, 'human')
     expect(cocoa.job(solver).runs.record(run_id).status).toBe('DEPLOYING')
     expect(await settle(cocoa)).toEqual([])
     expect(cocoa.job(solver).runs.record(run_id).submission_id).toBe(`slurm-${run_id}`)
     expect(cocoa.job(solver).runs.record(run_id).deploy).toMatchObject({ check: 'STALE' })
-    expect(fs.existsSync(path.join(solver, 'deployed', 'solver.cfg'))).toBe(true)
+    expect(fs.existsSync(path.join(solver, 'deployed', 'local', 'solver.cfg'))).toBe(true)
 
     const poll = await poll_job(cocoa, solver)
     expect(poll.warnings).toEqual([])
@@ -80,7 +80,7 @@ describe('bundled example library', () => {
       'flaky-solver'
     ])
 
-    // Deployed now, so the campaign's solver-gpu members launch as they are.
+    // Only local is current. The call on beta needs its own deploy.
     const start = await cocoa.start_campaign(campaign, { sweep: 'nightly' }, 'human')
     expect(await settle(cocoa)).toEqual([])
     expect(start.members).toHaveLength(3)
@@ -89,12 +89,20 @@ describe('bundled example library', () => {
       check: 'CURRENT'
     })
 
+    expect(cocoa.job(solver).runs.record(start.members[1].run_id)).toMatchObject({
+      target_cluster: 'beta',
+      deploy: { check: 'STALE' }
+    })
+    expect(fs.existsSync(path.join(solver, 'deployed', 'beta', 'solver.cfg'))).toBe(true)
+
     // A config changed while runs are still active is the check's CONFLICT:
     // the start is refused, and no run is left behind.
     fs.appendFileSync(path.join(solver, 'solver.cfg'), 'damping = 0.5\n')
     const before = cocoa.job(solver).runs.all().length
-    await expect(cocoa.start_job(solver, { nodes: '64' }, { gpu: '0' }, 'human')).rejects.toThrow(
-      /cannot start now: deploying it would conflict\. Why: solver\.cfg has changed, and run \d+ still uses the deployed one\./
+    await expect(
+      cocoa.start_job(solver, 'local', { nodes: '64' }, { gpu: '0' }, 'human')
+    ).rejects.toThrow(
+      /cannot start on `local` now: deploying it would conflict\. Why: solver\.cfg has changed, and run \d+ still uses the deployed one\./
     )
     expect(cocoa.job(solver).runs.all()).toHaveLength(before)
   })
@@ -109,6 +117,7 @@ describe('bundled example library', () => {
 
     const run_id = await cocoa.start_job(
       failing,
+      'local',
       { nodes: '4' },
       { mode: 'fail', profile: 'false', tags: ['smoke'] },
       'human'
@@ -144,7 +153,13 @@ describe('bundled example library', () => {
     const cocoa = engine(root)
     const job = path.join(root, 'jobs/postprocess-solver')
 
-    const run_id = await cocoa.start_job(job, { nodes: '4' }, { reduce: 'fail-once' }, 'human')
+    const run_id = await cocoa.start_job(
+      job,
+      'local',
+      { nodes: '4' },
+      { reduce: 'fail-once' },
+      'human'
+    )
     expect(await settle(cocoa)).toEqual([])
 
     // The mock completes once the run is 10 s old, by the record on disk.

@@ -88,6 +88,7 @@ export async function replace_member(
   run_id: number,
   member_run_id: number,
   job_path: string,
+  target_cluster: unknown,
   render: Record<string, unknown>,
   launch: Record<string, unknown>
 ): Promise<number> {
@@ -98,7 +99,14 @@ export async function replace_member(
   engine.replacing.add(key)
   let new_run_id: number
   try {
-    new_run_id = await start_job(engine, engine.job(job_path), render, launch, origin)
+    new_run_id = await start_job(
+      engine,
+      engine.job(job_path),
+      target_cluster,
+      render,
+      launch,
+      origin
+    )
   } finally {
     engine.replacing.delete(key)
   }

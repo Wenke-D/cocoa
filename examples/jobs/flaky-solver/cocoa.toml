@@ -1,4 +1,5 @@
 kind        = "job"
+target_clusters = ["local"]
 name        = "flaky-solver"
 description = "Mock solver whose poll reports UNREACHABLE between 5-10 s, then recovers"
 

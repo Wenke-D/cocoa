@@ -10,11 +10,17 @@ export async function start_run(
   deps: AgentDeps
 ): Promise<AgentResponse> {
   let parameters: Record<string, unknown> = {}
+  let target_cluster: unknown
   let mail: unknown = false
   if (body.trim() !== '') {
     try {
-      const parsed = JSON.parse(body) as { parameters?: Record<string, unknown>; mail?: unknown }
+      const parsed = JSON.parse(body) as {
+        parameters?: Record<string, unknown>
+        target_cluster?: unknown
+        mail?: unknown
+      }
       parameters = parsed.parameters ?? {}
+      target_cluster = parsed.target_cluster
       mail = parsed.mail ?? false
     } catch (error) {
       return failure(400, (error as Error).message)
@@ -35,7 +41,7 @@ export async function start_run(
     return failure(400, `\`${name}\` has no mail script, so its report cannot be mailed`)
   }
 
-  const result = await with_timeout(deps.start(name, parameters, mail))
+  const result = await with_timeout(deps.start(name, parameters, mail, target_cluster))
   // The workbench's own failure text, unchanged: an agent reading it should
   // see what a person would have been shown.
   if (!result.ok) {

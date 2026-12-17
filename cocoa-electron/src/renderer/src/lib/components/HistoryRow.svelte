@@ -47,7 +47,7 @@
     {/snippet}
   </ContextMenu.Trigger>
   <ContextMenu.Content>
-    <ContextMenu.Item onSelect={() => void start_again(entity_id, params)}
+    <ContextMenu.Item onSelect={() => void start_again(entity_id, run_id, params)}
       >Start over</ContextMenu.Item
     >
     <ContextMenu.Item onSelect={() => prefill_start(entity_id, run_id, params)}

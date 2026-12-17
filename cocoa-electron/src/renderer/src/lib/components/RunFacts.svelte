@@ -61,6 +61,10 @@
     <dd class="mono">{format_run_duration(run, app.now_ms)}</dd>
   </div>
   <div class="fact">
+    <dt>Target cluster</dt>
+    <dd class="mono">{run.target_cluster ?? 'not recorded'}</dd>
+  </div>
+  <div class="fact">
     <dt>Arguments</dt>
     <dd><span class="mono params">{run.parameters === '' ? '(none)' : run.parameters}</span></dd>
   </div>

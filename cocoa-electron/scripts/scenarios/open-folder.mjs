@@ -52,6 +52,8 @@ export async function run({ app, page, shot, log, wait_text, relaunch, library, 
   await page.locator('aside').getByText('solver-gpu').click()
   await page.locator('button.start').click()
   await page.locator('#param-nodes').fill('2')
+  await page.locator('#target-cluster').click()
+  await page.getByRole('option', { name: 'local', exact: true }).click()
   await page.locator('#param-gpu').fill('0')
   await page.locator('button[type="submit"]').click()
   await page.locator('button.cancel').waitFor({ timeout: 15_000 })

@@ -8,6 +8,7 @@ import { apply_status, now_stamp } from '../record'
 import type { RunRecord } from '../record'
 import { from_poll_word, is_terminal } from '../status'
 import type { Status } from '../status'
+import { run_env } from '../target'
 import type { Job } from './job'
 
 /** What one poll did to its run. */
@@ -62,7 +63,7 @@ export async function poll_run(engine: Engine, job: Job, run_id: number): Promis
       job.path,
       argv,
       engine.config.poll_timeout,
-      {},
+      run_env(record),
       engine.closing.signal
     )
   } catch (cause) {

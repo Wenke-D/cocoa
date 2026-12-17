@@ -95,12 +95,13 @@ export class Engine extends Memory {
 
   async start_job(
     folder: string,
+    target_cluster: unknown,
     render: Record<string, unknown>,
     launch: Record<string, unknown>,
     by: Trigger
   ): Promise<number> {
     const origin: RunOrigin = by === 'human' ? { by: 'human' } : { by: 'agent' }
-    return start_job(this, this.job(folder), render, launch, origin)
+    return start_job(this, this.job(folder), target_cluster, render, launch, origin)
   }
 
   async poll_run(folder: string, run_id: number): Promise<PollAnswer> {
@@ -196,6 +197,7 @@ export class Engine extends Memory {
     run_id: number,
     member_run_id: number,
     job_folder: string,
+    target_cluster: unknown,
     render: Record<string, unknown>,
     launch: Record<string, unknown>
   ): Promise<number> {
@@ -205,6 +207,7 @@ export class Engine extends Memory {
       run_id,
       member_run_id,
       job_folder,
+      target_cluster,
       render,
       launch
     )

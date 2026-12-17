@@ -2,7 +2,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import type { Waiting } from '../deploys'
+import type { DeployStage, Waiting } from '../deploys'
 import type { Release } from '../job_gates'
 import { check } from './check'
 import type { CheckAnswer } from './check'
@@ -16,11 +16,14 @@ import { argv_of } from '@shared/params'
 import { validate_params } from '../params'
 import { new_run_record, now_stamp, sorted } from '../record'
 import type { RunDeploy, RunOrigin } from '../record'
+import { target_env, validate_target } from '../target'
 import * as template from '../template'
 import type { Job } from './job'
 
 /** A start checked and rendered, not yet written anywhere (§2.1, §6.1). */
 export interface PreparedStart {
+  /** The target cluster the run is bound to, one the manifest offers (§2). */
+  target_cluster: string
   render: Params
   launch: Params
   rendered: string
@@ -28,16 +31,20 @@ export interface PreparedStart {
 }
 
 /**
- * Validates a start's values and renders its template — everything about a
- * start that can be refused without running a script or writing a file.
+ * Validates a start's target and values and renders its template —
+ * everything about a start that can be refused without running a script or
+ * writing a file. The target is bound first, on its own: it is not a
+ * parameter, and no parameter stands in for it.
  */
 export function prepare_start(
   job: Job,
   manifest: JobManifest,
+  target_given: unknown,
   render_given: Record<string, unknown>,
   launch_given: Record<string, unknown>,
   origin: RunOrigin
 ): PreparedStart {
+  const target_cluster = validate_target(manifest.name, manifest.target_clusters, target_given)
   const render: Params = validate_params(manifest.render_params, render_given, 'render')
   const launch: Params = validate_params(manifest.launch_params, launch_given, 'launch')
 
@@ -64,105 +71,126 @@ export function prepare_start(
   } catch (cause) {
     throw EngineError.template(template_path, (cause as Error).message)
   }
-  return { render, launch, rendered, origin }
+  return { target_cluster, render, launch, rendered, origin }
 }
 
 /**
- * Starts a job (§7.1, §7.5): checks it under its gate, then launches — at
- * once when it is current, after its deploy when it is stale. A start means
- * "launched", not waited-for: the run is recorded before its script
- * answers. `origin` says who asked: a person, an agent, or a campaign's call.
+ * Starts a job (§7.1, §7.5): binds the run to its target cluster, checks
+ * that target under the job's gate, then launches — at once when it is
+ * current, after its deploy when it is stale. A start means "launched", not
+ * waited-for: the run is recorded before its script answers. `origin` says
+ * who asked: a person, an agent, or a campaign's call.
  */
 export async function start_job(
   engine: Engine,
   job: Job,
+  target_given: unknown,
   render_given: Record<string, unknown>,
   launch_given: Record<string, unknown>,
   origin: RunOrigin
 ): Promise<number> {
   const manifest = job.usable_manifest()
-  const prepared = prepare_start(job, manifest, render_given, launch_given, origin)
+  const prepared = prepare_start(job, manifest, target_given, render_given, launch_given, origin)
   const release = await engine.gates.acquire(job.path)
   let answer: CheckAnswer
   try {
-    answer = await check(engine, job, manifest)
+    // A previous deploy can keep this start waiting through a manifest refresh.
+    validate_target(manifest.name, job.usable_manifest().target_clusters, prepared.target_cluster)
+    answer = await check(engine, job, manifest, prepared.target_cluster)
+    validate_target(manifest.name, job.usable_manifest().target_clusters, prepared.target_cluster)
   } catch (cause) {
     release()
     throw cause
   }
-  const [outcome] = await dispatch(engine, job, manifest, [prepared], answer, release)
+  const answers = new Map([[prepared.target_cluster, answer]])
+  const [outcome] = await dispatch(engine, job, manifest, [prepared], answers, release)
   if (outcome instanceof Error) {
     throw outcome
   }
   return outcome
 }
 
+function deploy_of(answer: CheckAnswer): RunDeploy {
+  return answer.reason !== undefined
+    ? { check: answer.word, reason: answer.reason }
+    : { check: answer.word }
+}
+
 /**
- * Launches prepared starts of one job whose `check` has answered, under the
- * gate `release` lets go (§7.5). `CURRENT` launches each now and opens the
- * gate; `STALE` records each `DEPLOYING` and hands the gate to the one deploy
- * they all wait on (§7.6). Answers, per start and in order, its run id or
- * why it did not start; a start that did not start leaves no run behind.
+ * Launches prepared starts of one job whose `check` has answered for each of
+ * their targets, under the gate `release` lets go (§7.5). A start on a
+ * `CURRENT` target launches now. A start on a `STALE` one is recorded
+ * `DEPLOYING` and waits on its target's deploy (§7.6), which every start on
+ * that target shares; the job's deploys then run one after the other, in the
+ * order their targets first appear, holding the gate until the last one's
+ * runs are launched. With nothing to deploy the gate opens at once.
+ *
+ * Answers, per start and in order, its run id or why it did not start; a
+ * start that did not start leaves no run behind.
  */
 export async function dispatch(
   engine: Engine,
   job: Job,
   manifest: JobManifest,
   starts: PreparedStart[],
-  answer: CheckAnswer,
+  answers: Map<string, CheckAnswer>,
   release: Release
 ): Promise<(number | Error)[]> {
-  const deploy: RunDeploy =
-    answer.reason !== undefined
-      ? { check: answer.word, reason: answer.reason }
-      : { check: answer.word }
-
-  if (answer.word === 'CURRENT') {
-    try {
-      const outcomes: (number | Error)[] = []
-      for (const start of starts) {
-        try {
-          const reserved = reserve(job, manifest, start, { ...deploy })
-          await launch(engine, job, manifest, reserved)
-          outcomes.push(reserved.run_id)
-        } catch (cause) {
-          outcomes.push(cause as Error)
-        }
-      }
-      return outcomes
-    } finally {
-      release()
-    }
-  }
-
   const outcomes: (number | Error)[] = []
-  const waiting: Waiting[] = []
+  const stages = new Map<string, Waiting[]>()
+  const reserved_ids = new Set<number>()
+  const finish = engine.deploys.hold(job.path, reserved_ids, release)
   for (const start of starts) {
+    const answer = answers.get(start.target_cluster)
+    if (answer === undefined) {
+      outcomes.push(
+        EngineError.validation(`target cluster \`${start.target_cluster}\` was not checked`)
+      )
+      continue
+    }
     try {
-      const reserved = reserve(job, manifest, start, { ...deploy })
-      waiting.push({
-        run_id: reserved.run_id,
-        argv: reserved.argv,
-        script: manifest.launch.display
-      })
+      const reserved = reserve(job, manifest, start, deploy_of(answer))
+      reserved_ids.add(reserved.run_id)
+      if (answer.word === 'CURRENT') {
+        await launch(engine, job, manifest, reserved, start.target_cluster)
+      } else {
+        const waiting = stages.get(start.target_cluster) ?? []
+        waiting.push({
+          run_id: reserved.run_id,
+          argv: reserved.argv,
+          script: manifest.launch.display
+        })
+        stages.set(start.target_cluster, waiting)
+      }
       outcomes.push(reserved.run_id)
     } catch (cause) {
       outcomes.push(cause as Error)
     }
   }
-  if (waiting.length === 0) {
-    release()
+  if (stages.size === 0) {
+    finish()
     return outcomes
   }
+  const staged: DeployStage[] = [...stages].map(([target_cluster, waiting]) => ({
+    target_cluster,
+    waiting
+  }))
   try {
-    await engine.deploys.begin(job, manifest, waiting, release)
+    await engine.deploys.begin(job, manifest, staged, finish)
   } catch (cause) {
     // A deploy that cannot be spawned at all refuses every start that waited
-    // on it, as a launch that cannot be spawned refuses its own.
-    for (const run of waiting) {
-      job.runs.drop(run.run_id)
+    // on one, as a launch that cannot be spawned refuses its own: the job's
+    // deploy command is the same whatever the target.
+    const dropped = new Set<number>()
+    for (const stage of staged) {
+      for (const run of stage.waiting) {
+        job.runs.drop(run.run_id)
+        dropped.add(run.run_id)
+      }
     }
-    return outcomes.map((outcome) => (typeof outcome === 'number' ? (cause as Error) : outcome))
+    return outcomes.map((outcome) =>
+      typeof outcome === 'number' && dropped.has(outcome) ? (cause as Error) : outcome
+    )
   }
   return outcomes
 }
@@ -208,6 +236,7 @@ function reserve(
   // in: a concurrent start must find it taken rather than pick it too.
   const record = new_run_record(
     run_id,
+    start.target_cluster,
     '',
     sorted(start.render),
     sorted(start.launch),
@@ -228,11 +257,17 @@ async function launch(
   engine: Engine,
   job: Job,
   manifest: JobManifest,
-  reserved: Reserved
+  reserved: Reserved,
+  target: string
 ): Promise<void> {
   let running: Running
   try {
-    running = await invoke.spawn(job.path, reserved.argv, engine.config.launch_timeout)
+    running = await invoke.spawn(
+      job.path,
+      reserved.argv,
+      engine.config.launch_timeout,
+      target_env(target)
+    )
   } catch (cause) {
     job.runs.drop(reserved.run_id)
     throw EngineError.io(job.path, cause)

@@ -19,7 +19,7 @@ describe('refresh', () => {
     // engine opens the same store while the first still holds the script.
     write_script(job, 'launch.sh', "sleep 5\necho 'COCOA_RETURN: late'\n")
     const crashed = engine(dir)
-    const run_id = await crashed.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await crashed.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
 
     const reopened = engine(dir)
     await refresh_to_rest(reopened)
@@ -37,7 +37,7 @@ describe('refresh', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'overnight')
     const yesterday = engine(dir)
-    const run_id = await yesterday.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await yesterday.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(yesterday)
     await poll_job(yesterday, job)
     yesterday.close()
@@ -75,8 +75,8 @@ describe('refresh', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'queued')
     const cocoa = engine(dir, { ...DEFAULT_CONFIG, report_limit: 1 })
-    await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
-    await cocoa.start_job(job, { size: '2' }, { gpu: '0' }, 'human')
+    await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
+    await cocoa.start_job(job, 'local', { size: '2' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
     write_script(job, 'report.sh', SLOW_REPORT)

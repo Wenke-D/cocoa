@@ -1,4 +1,5 @@
 kind        = "job"
+target_clusters = ["local"]
 name        = "failing-solver"
 description = "Mock solver that fails at 8 s when launched with mode=fail"
 

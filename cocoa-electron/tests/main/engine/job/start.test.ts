@@ -15,7 +15,7 @@ describe('job lifecycle', () => {
     const job = job_folder(dir, 'solver-gpu')
     const cocoa = engine(dir)
 
-    const run_id = await cocoa.start_job(job, { size: '256' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '256' }, { gpu: '0' }, 'human')
     expect(await settle(cocoa)).toEqual([])
 
     let record = cocoa.job(job).runs.record(run_id)
@@ -51,7 +51,7 @@ describe('job lifecycle', () => {
     write_script(job, 'launch.sh', "echo 'cluster refused' >&2\nexit 1\n")
     const cocoa = engine(dir)
 
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     expect(run_id).toBe(0)
 
     const errors = await settle(cocoa)
@@ -64,7 +64,7 @@ describe('job lifecycle', () => {
 
     // The failed id is consumed: the next start gets id 1, never 0.
     write_script(job, 'launch.sh', "echo 'COCOA_RETURN: ok-1'\n")
-    expect(await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')).toBe(1)
+    expect(await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')).toBe(1)
     await settle(cocoa)
   })
 
@@ -77,7 +77,7 @@ describe('job lifecycle', () => {
     fs.rmSync(path.join(job, 'launch.sh'))
     const cocoa = engine(dir)
 
-    await failure(cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human'))
+    await failure(cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human'))
     expect(exists(job, 'runs', '0', 'run.json')).toBe(false)
   })
 })
@@ -93,20 +93,20 @@ describe('parameters', () => {
     const cocoa = engine(dir)
 
     // Every field left empty, which is what an untouched start form sends.
-    expect(await failure(cocoa.start_job(job, { size: '' }, { gpu: '' }, 'human'))).toContain(
-      'size'
-    )
+    expect(
+      await failure(cocoa.start_job(job, 'local', { size: '' }, { gpu: '' }, 'human'))
+    ).toContain('size')
 
     // One field filled, the other blank or whitespace.
-    expect(await failure(cocoa.start_job(job, { size: '256' }, { gpu: '  ' }, 'human'))).toContain(
-      'gpu'
-    )
+    expect(
+      await failure(cocoa.start_job(job, 'local', { size: '256' }, { gpu: '  ' }, 'human'))
+    ).toContain('gpu')
 
     // Nothing was launched, and no run id was burned on a refused start.
     expect(exists(job, 'runs')).toBe(false)
 
     // The same start with real values goes through.
-    await cocoa.start_job(job, { size: '256' }, { gpu: '0' }, 'human')
+    await cocoa.start_job(job, 'local', { size: '256' }, { gpu: '0' }, 'human')
     await settle(cocoa)
   })
 
@@ -146,6 +146,7 @@ describe('parameters', () => {
 
     const run_id = await cocoa.start_job(
       job,
+      'local',
       { size: '2', fast: 'true', backends: ['hip', 'cuda'] },
       { gpu: '1', profile: 'false', tags: ['a', 'b'] },
       'human'
@@ -181,6 +182,7 @@ describe('parameters', () => {
     const message = await failure(
       cocoa.start_job(
         job,
+        'local',
         { size: '2', fast: true, backends: [] },
         { gpu: '2', profile: 'false', tags: 'a' },
         'human'
@@ -201,8 +203,8 @@ describe('two starts at once', () => {
     const cocoa = engine(dir)
 
     const [first, second] = await Promise.all([
-      cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human'),
-      cocoa.start_job(job, { size: '2' }, { gpu: '1' }, 'human')
+      cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human'),
+      cocoa.start_job(job, 'local', { size: '2' }, { gpu: '1' }, 'human')
     ])
     await settle(cocoa)
 

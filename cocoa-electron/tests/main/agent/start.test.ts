@@ -3,19 +3,19 @@ import { ask } from '../../support/agent'
 
 describe('starting a run', () => {
   it('starts by name and answers with the run id', async () => {
-    let asked: [string, Record<string, unknown>, boolean] | null = null
+    let asked: [string, Record<string, unknown>, boolean, unknown] | null = null
     const { status, json } = await ask(
       'POST',
       '/experiments/solver-gpu/runs',
-      JSON.stringify({ parameters: { nodes: '4', gpu: '1' } }),
-      async (name, parameters, mail) => {
-        asked = [name, parameters, mail]
+      JSON.stringify({ target_cluster: 'local', parameters: { nodes: '4', gpu: '1' } }),
+      async (name, parameters, mail, target) => {
+        asked = [name, parameters, mail, target]
         return { ok: true, run_id: '7' }
       }
     )
     expect(status).toBe(201)
     expect(json).toEqual({ run_id: '7' })
-    expect(asked).toEqual(['solver-gpu', { nodes: '4', gpu: '1' }, false])
+    expect(asked).toEqual(['solver-gpu', { nodes: '4', gpu: '1' }, false, 'local'])
   })
 
   it('turns the run’s mail on when asked, for an experiment that can mail', async () => {
@@ -51,8 +51,8 @@ describe('starting a run', () => {
     expect(started).toBe(false)
   })
 
-  it('takes an empty body as no parameters', async () => {
-    const { status } = await ask('POST', '/experiments/solver-gpu/runs')
+  it('takes an empty campaign body as no parameters', async () => {
+    const { status } = await ask('POST', '/experiments/nightly/runs')
     expect(status).toBe(201)
   })
 

@@ -79,6 +79,8 @@ export interface Entity {
   manifest: ManifestState
   /** What a start must supply, in the order the form shows them (§17.3). */
   parameters: ParamSpec[]
+  /** In manifest order. Empty for campaigns and invalid manifests. */
+  target_clusters: string[]
   /** Whether the experiment has a `[mail]` script: its runs' reports can be
    * mailed (convention §7.8, §8.6). */
   mailable: boolean
@@ -107,6 +109,7 @@ export interface JobRun {
   /** The run id, unique only within its job. */
   id: string
   job_id: string
+  target_cluster: string | null
   origin: RunOrigin
   started_at: string
   /** When the run's work began, the wait for its deploy, its launch and the
@@ -184,6 +187,7 @@ export interface RunDeploy {
 export interface CampaignPlanStep {
   index: number
   job_id: string
+  target_cluster: string | null
   parameters: string
   /** The call's current run. */
   run_id: string

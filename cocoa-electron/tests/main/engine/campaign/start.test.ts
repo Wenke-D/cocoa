@@ -49,7 +49,7 @@ describe('campaigns', () => {
   it('dispatches nothing when the plan is invalid', async () => {
     const dir = temp_dir()
     const campaign = campaign_folder(dir, 'broken-plan', [])
-    plan_lines(campaign, ['{"job": "ghost", "params": {}}'])
+    plan_lines(campaign, ['{"job": "ghost", "target_cluster": "local", "params": {}}'])
     const cocoa = engine(dir)
 
     const message = await failure(cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human'))
@@ -121,9 +121,9 @@ describe('a campaign start', () => {
 
     const message = await failure(cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human'))
     expect(message).toContain('the campaign cannot start, nothing was dispatched')
-    expect(message).toContain('job `solver`: `solver` cannot start now')
+    expect(message).toContain('job `solver` on `local`: `solver` cannot start on `local` now')
     expect(message).toContain('run 4 is reading the binary')
-    expect(message).toContain('job `third`: `./check.sh` exited 2')
+    expect(message).toContain('job `third` on `local`: `./check.sh` exited 2')
     expect(message).not.toContain('`other`')
 
     for (const folder of [solver, other, third]) {
@@ -134,8 +134,8 @@ describe('a campaign start', () => {
 
     // The refusal let every gate go: each job starts again at once.
     write(solver, 'check-state', 'CURRENT')
-    await cocoa.start_job(solver, { size: '1' }, { gpu: '0' }, 'human')
-    await cocoa.start_job(other, { size: '1' }, { gpu: '0' }, 'human')
+    await cocoa.start_job(solver, 'local', { size: '1' }, { gpu: '0' }, 'human')
+    await cocoa.start_job(other, 'local', { size: '1' }, { gpu: '0' }, 'human')
     expect(await settle(cocoa)).toEqual([])
   })
 })

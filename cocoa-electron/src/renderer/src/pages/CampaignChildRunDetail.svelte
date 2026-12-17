@@ -50,8 +50,9 @@
     if (step === undefined) {
       return name
     }
+    const target = run?.target_cluster ?? 'not recorded'
     const parameters = step.parameters === '' ? '' : ` ${step.parameters}`
-    return `${name}${parameters} · call ${step.index}`
+    return `${name} · ${target}${parameters} · call ${step.index}`
   })
 
   const crumbs = $derived<Crumb[]>([

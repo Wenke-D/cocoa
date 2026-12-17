@@ -82,6 +82,7 @@ describe('campaign_choices', () => {
       members.map((_, index) => ({
         index,
         job_id: 'solver',
+        target_cluster: 'local',
         parameters: '',
         run_id: String(index),
         attempts: []

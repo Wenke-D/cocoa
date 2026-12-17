@@ -29,6 +29,8 @@ export interface JobManifest {
   kind: 'job'
   name: string
   description?: string
+  /** The clusters a run can go to, in the manifest's order; each start picks one (§2). */
+  target_clusters: string[]
   /** Relative path of the template inside the folder. */
   template: string
   render_params: ParamSpec[]
@@ -148,6 +150,39 @@ function require_name(value: unknown, manifest_path: string): string {
     throw EngineError.manifest(manifest_path, '`name` must be a non-empty string')
   }
   return value
+}
+
+/**
+ * A job's top-level `target_clusters` (convention §2): a non-empty list of
+ * distinct names, none blank. Required, with no default: a manifest without
+ * it does not load until its author says where its runs can go.
+ */
+function require_targets(value: unknown, manifest_path: string): string[] {
+  if (value === undefined) {
+    throw EngineError.manifest(
+      manifest_path,
+      'missing required key `target_clusters`: the clusters a run of this job can go to, ' +
+        'one of which each start picks (convention §2)'
+    )
+  }
+  if (
+    !Array.isArray(value) ||
+    value.length === 0 ||
+    value.some((item) => typeof item !== 'string' || item.trim() === '' || item.includes('\0'))
+  ) {
+    throw EngineError.manifest(
+      manifest_path,
+      '`target_clusters` must be a non-empty list of non-blank strings without NUL'
+    )
+  }
+  const seen = new Set<string>()
+  for (const item of value as string[]) {
+    if (seen.has(item)) {
+      throw EngineError.manifest(manifest_path, `\`target_clusters\` lists \`${item}\` twice`)
+    }
+    seen.add(item)
+  }
+  return [...(value as string[])]
 }
 
 function require_string(value: unknown, manifest_path: string, key: string): string {
@@ -349,6 +384,7 @@ function load_job(folder: string, manifest_path: string, raw: TomlTable): JobMan
       'kind',
       'name',
       'description',
+      'target_clusters',
       'render',
       'launch',
       'poll',
@@ -364,6 +400,7 @@ function load_job(folder: string, manifest_path: string, raw: TomlTable): JobMan
   )
 
   const name = require_name(raw.name, manifest_path)
+  const target_clusters = require_targets(raw.target_clusters, manifest_path)
   const render = require_table(raw.render, manifest_path, 'render')
   reject_unknown_keys(render, ['template', 'params'], manifest_path)
   const launch = require_table(raw.launch, manifest_path, 'launch')
@@ -415,6 +452,7 @@ function load_job(folder: string, manifest_path: string, raw: TomlTable): JobMan
     kind: 'job',
     name,
     description: typeof raw.description === 'string' ? raw.description : undefined,
+    target_clusters,
     template: template_name,
     render_params: render_params,
     launch: parse_command(
@@ -455,6 +493,12 @@ function load_job(folder: string, manifest_path: string, raw: TomlTable): JobMan
 }
 
 function load_campaign(manifest_path: string, raw: TomlTable): CampaignManifest {
+  if (raw.target_clusters !== undefined) {
+    throw EngineError.manifest(
+      manifest_path,
+      'a campaign has no `target_clusters`: its plan names a target cluster for each call'
+    )
+  }
   reject_unknown_keys(
     raw,
     ['kind', 'name', 'description', 'plan', 'report', 'visualize', 'mail'],

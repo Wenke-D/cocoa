@@ -14,7 +14,7 @@ describe('the polls a tick starts', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'followed')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, HUMAN)
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, HUMAN)
     await settle(cocoa)
 
     expect((await cocoa.refresh()).polls).toBe(1)
@@ -31,7 +31,7 @@ describe('the polls a tick starts', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'asked')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, HUMAN)
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, HUMAN)
     await settle(cocoa)
 
     write(job, 'poll-state', 'PENDING')
@@ -46,8 +46,8 @@ describe('the polls a tick starts', () => {
     const slow = job_folder(dir, 'slow')
     const quick = job_folder(dir, 'quick')
     const cocoa = engine(dir)
-    const slow_run = await cocoa.start_job(slow, { size: '1' }, { gpu: '0' }, HUMAN)
-    const quick_run = await cocoa.start_job(quick, { size: '1' }, { gpu: '0' }, HUMAN)
+    const slow_run = await cocoa.start_job(slow, 'local', { size: '1' }, { gpu: '0' }, HUMAN)
+    const quick_run = await cocoa.start_job(quick, 'local', { size: '1' }, { gpu: '0' }, HUMAN)
     await settle(cocoa)
     // A poll that answers only once the test lets it.
     write_script(
@@ -71,8 +71,8 @@ describe('the polls a tick starts', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'crowded')
     const cocoa = engine(dir, { ...DEFAULT_CONFIG, poll_limit: 1 })
-    await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, HUMAN)
-    await cocoa.start_job(job, { size: '2' }, { gpu: '0' }, HUMAN)
+    await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, HUMAN)
+    await cocoa.start_job(job, 'local', { size: '2' }, { gpu: '0' }, HUMAN)
     await settle(cocoa)
     write_script(
       job,
@@ -93,7 +93,7 @@ describe('the polls a tick starts', () => {
     const job = job_folder(dir, 'in-turn')
     const cocoa = engine(dir, { ...DEFAULT_CONFIG, poll_limit: 1 })
     for (const size of ['1', '2', '3']) {
-      await cocoa.start_job(job, { size }, { gpu: '0' }, HUMAN)
+      await cocoa.start_job(job, 'local', { size }, { gpu: '0' }, HUMAN)
     }
     await settle(cocoa)
     write_script(job, 'poll.sh', 'echo "$2" >> asked\necho "COCOA_RETURN: RUNNING"\n')
@@ -114,8 +114,8 @@ describe('the polls a tick starts', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'broken')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, HUMAN)
-    await cocoa.start_job(job, { size: '2' }, { gpu: '0' }, HUMAN)
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, HUMAN)
+    await cocoa.start_job(job, 'local', { size: '2' }, { gpu: '0' }, HUMAN)
     await settle(cocoa)
     write_script(job, 'poll.sh', "echo 'squeue broke' >&2\nexit 3\n")
 
@@ -138,7 +138,7 @@ describe('the polls a tick starts', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'closing')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, HUMAN)
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, HUMAN)
     await settle(cocoa)
     write_script(job, 'poll.sh', 'sleep 30\necho "COCOA_RETURN: RUNNING"\n')
 

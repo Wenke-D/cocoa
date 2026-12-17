@@ -15,10 +15,10 @@ describe('campaigns', () => {
     job_folder(dir, 'good-job')
     const campaign = campaign_folder(dir, 'sweep', ['good-job'])
     plan_lines(campaign, [
-      '{"job": "ghost", "params": {}}',
-      '{"job": "good-job", "params": {"size": "1", "gpu": "0"}}',
-      '{"job": "phantom", "params": {}}',
-      '{"job": "good-job", "params": {"size": "1"}}'
+      '{"job": "ghost", "target_cluster": "local", "params": {}}',
+      '{"job": "good-job", "target_cluster": "local", "params": {"size": "1", "gpu": "0"}}',
+      '{"job": "phantom", "target_cluster": "local", "params": {}}',
+      '{"job": "good-job", "target_cluster": "local", "params": {"size": "1"}}'
     ])
     const cocoa = engine(dir)
 

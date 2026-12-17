@@ -1,4 +1,5 @@
 kind        = "job"
+target_clusters = ["local"]
 name        = "fixture-job"
 description = "Test fixture: a job whose scripts answer from state files"
 

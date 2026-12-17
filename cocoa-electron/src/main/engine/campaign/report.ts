@@ -10,6 +10,7 @@ import {
   settle_attachments
 } from '../attachments'
 import { data_available, data_dir } from '../data_dir'
+import { recorded_target } from '../target'
 import type { Engine } from '../engine'
 import { EngineError, as_engine_error } from '../errors'
 import * as invoke from '../invoke'
@@ -277,6 +278,7 @@ export async function campaign_report(
         run_id: member.run_id,
         job: member.job_name,
         params: all_params(member_record),
+        target_cluster: recorded_target(member_record),
         submission_id: member_record.submission_id,
         report: primary_report_path(job_path, member.run_id),
         attachments:

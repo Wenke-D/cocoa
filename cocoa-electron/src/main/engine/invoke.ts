@@ -4,6 +4,7 @@
 
 import { spawn as spawnProcess } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
+import { TARGET_ENV } from './target'
 
 export interface Invocation {
   exit: number | null
@@ -17,6 +18,18 @@ export interface Invocation {
  * was started with, which every script inherits (§6).
  */
 export type Env = Record<string, string>
+
+/**
+ * The environment one script is started with: cocoa's own, less the
+ * variables only cocoa sets, then `env`. A target cluster cocoa itself was
+ * started with is never passed on, so a script sees one only when it runs for
+ * a job run that recorded it (§6). `process.env` is copied, never changed.
+ */
+export function child_env(env: Env): NodeJS.ProcessEnv {
+  const inherited: NodeJS.ProcessEnv = { ...process.env }
+  delete inherited[TARGET_ENV]
+  return { ...inherited, ...env }
+}
 
 /** Whether the script "did its job": exited 0 before the timeout. */
 export function invocation_ok(invocation: Invocation): boolean {
@@ -73,7 +86,7 @@ export class Running {
     })
     this.child = spawnProcess(argv[0], argv.slice(1), {
       cwd,
-      env: { ...process.env, ...env },
+      env: child_env(env),
       stdio: ['ignore', 'pipe', 'pipe']
     })
     this.started = new Promise((resolve, reject) => {

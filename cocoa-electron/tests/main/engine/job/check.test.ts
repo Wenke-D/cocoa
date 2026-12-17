@@ -23,7 +23,7 @@ describe('a start checks its job first', () => {
     const job = job_folder(dir, 'solver')
     const cocoa = engine(dir)
 
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     expect(await settle(cocoa)).toEqual([])
 
     const record = cocoa.job(job).runs.record(run_id)
@@ -40,7 +40,7 @@ describe('a start checks its job first', () => {
     write(job, 'check-state', 'STALE solver.cfg changed')
     write(job, 'deploy-hold', '')
 
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     // On disk at once, before the deploy is done: a start means the run exists.
     const on_disk = JSON.parse(fs.readFileSync(record_path(job, run_id), 'utf8')) as RunRecord
     expect(on_disk.status).toBe('DEPLOYING')
@@ -69,9 +69,11 @@ describe('a start checks its job first', () => {
     const cocoa = engine(dir)
     write(job, 'check-state', 'CONFLICT The solver binary is in use by run 3.')
 
-    const message = await failure(cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human'))
+    const message = await failure(
+      cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
+    )
     expect(message).toBe(
-      '`solver` cannot start now: deploying it would conflict. Why: The solver binary is in use by run 3.'
+      '`solver` cannot start on `local` now: deploying it would conflict. Why: The solver binary is in use by run 3.'
     )
     expect(cocoa.job(job).runs.all()).toEqual([])
     expect(exists(job, 'runs', '0')).toBe(false)
@@ -82,7 +84,8 @@ describe('a start checks its job first', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'solver')
     const cocoa = engine(dir)
-    const start = (): Promise<number> => cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const start = (): Promise<number> =>
+      cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
 
     write_script(job, 'check.sh', 'echo "cluster down" >&2\nexit 3\n')
     expect(await failure(start())).toBe('`./check.sh` exited 3: cluster down')
@@ -111,7 +114,7 @@ describe('a start checks its job first', () => {
     const cocoa = engine(dir)
     write_script(job, 'check.sh', 'echo ran >> check-ran\necho "COCOA_RETURN: CURRENT"\n')
 
-    await failure(cocoa.start_job(job, { size: ' ' }, { gpu: '0' }, 'human'))
+    await failure(cocoa.start_job(job, 'local', { size: ' ' }, { gpu: '0' }, 'human'))
     expect(exists(job, 'check-ran')).toBe(false)
   })
 })

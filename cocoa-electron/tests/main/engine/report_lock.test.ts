@@ -13,7 +13,7 @@ async function reported_run(): Promise<[Engine, string, number]> {
   const dir = temp_dir()
   const job = job_folder(dir, 'solver')
   const cocoa = engine(dir)
-  const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+  const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
   await settle(cocoa)
   write(job, 'poll-state', 'COMPLETED')
   await refresh_to_rest(cocoa)
@@ -46,7 +46,7 @@ describe('a job run’s report lock', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'solver')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     expect(throws(() => cocoa.set_report_lock(job, run_id, true))).toBe(
       `run ${run_id} has no report to lock`

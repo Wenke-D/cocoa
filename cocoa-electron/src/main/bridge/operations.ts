@@ -57,6 +57,7 @@ export async function start_run(
   engine: Engine,
   name: string,
   parameters: Record<string, unknown>,
+  target_cluster: unknown,
   trigger: 'human' | 'agent' = 'human',
   replaces?: ReplaceTarget,
   mail = false
@@ -81,7 +82,7 @@ export async function start_run(
         }
       }
       if (replaces === undefined) {
-        run_id = await engine.start_job(job.path, render, launch, trigger)
+        run_id = await engine.start_job(job.path, target_cluster, render, launch, trigger)
       } else if (!/^\d+$/.test(replaces.campaign_run_id) || !/^\d+$/.test(replaces.run_id)) {
         return { ok: false, message: 'a campaign call is named by run ids' }
       } else {
@@ -90,11 +91,18 @@ export async function start_run(
           Number(replaces.campaign_run_id),
           Number(replaces.run_id),
           job.path,
+          target_cluster,
           render,
           launch
         )
       }
     } else if (campaign !== null) {
+      if (target_cluster != null) {
+        return {
+          ok: false,
+          message: 'A campaign takes no target_cluster. Its plan sets one per call.'
+        }
+      }
       const start = await engine.start_campaign(campaign.path, parameters, trigger)
       run_id = start.run_id
     } else {

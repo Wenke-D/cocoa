@@ -16,7 +16,7 @@ describe('a deploy that fails', () => {
     write(job, 'check-state', 'STALE')
     write(job, 'deploy-state', 'fail')
 
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     expect(await settle(cocoa)).toEqual(['`./deploy.sh` exited 1: deploy broke'])
 
     const record = cocoa.job(job).runs.record(run_id)
@@ -36,7 +36,7 @@ describe('a deploy cocoa did not see through', () => {
     const cocoa = engine(dir)
     write(job, 'check-state', 'STALE')
     write(job, 'deploy-hold', '')
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
 
     // A second engine over the same store is the next session after a
     // crash: it holds no deploy, so nothing will ever launch the run.

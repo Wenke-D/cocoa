@@ -21,6 +21,12 @@ export type RunOrigin =
 /** A job run's `runs/<id>/run.json` (§7.1). */
 export interface RunRecord {
   run_id: number
+  /**
+   * The cluster the run went to, bound at its start and never changed (§2):
+   * every script of the run gets it as `COCOA_TARGET_CLUSTER`. Absent from a
+   * run recorded before targets existed, which is never given one.
+   */
+  readonly target_cluster?: string
   /** The launch script's id for the run, opaque to cocoa; poll, report and cancel get it back. */
   submission_id: string
   /** The params substituted into the template. */
@@ -93,6 +99,8 @@ export interface CampaignMember {
 /** A plan instance whose launch failed, so no run exists for it (§8.2). */
 export interface LaunchFailure {
   job: string
+  /** The target cluster the plan named for the call. */
+  target_cluster: string
   params: Params
   error: string
 }
@@ -145,6 +153,8 @@ export interface CampaignRecord {
 export interface CampaignMembersFileMember {
   run_id: number
   job: string
+  /** The member's target cluster, or `null` for a run recorded before targets existed. */
+  target_cluster: string | null
   params: Params
   submission_id: string
   /** The absolute path of the member's report: its `report/<id>.txt`, or its
@@ -183,6 +193,7 @@ export function now_stamp(date = new Date()): string {
 
 export function new_run_record(
   run_id: number,
+  target_cluster: string,
   submission_id: string,
   render: Params,
   launch: Params,
@@ -194,6 +205,7 @@ export function new_run_record(
   const status: Status = deploy?.check === 'STALE' ? 'DEPLOYING' : 'STARTING'
   return {
     run_id: run_id,
+    target_cluster,
     submission_id: submission_id,
     render,
     launch,

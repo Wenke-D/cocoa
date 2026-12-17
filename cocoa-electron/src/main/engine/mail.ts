@@ -9,6 +9,7 @@ import { data_args } from './data_dir'
 import type { Campaign } from './campaign/campaign'
 import type { Engine } from './engine'
 import { EngineError } from './errors'
+import { run_env } from './target'
 import * as invoke from './invoke'
 import type { Invocation } from './invoke'
 import { Job } from './job/job'
@@ -189,7 +190,7 @@ async function compose(
       entity.path,
       argv,
       engine.config.mail_timeout,
-      {},
+      entity instanceof Job ? run_env(record as RunRecord) : {},
       engine.closing.signal
     )
   } catch (cause) {

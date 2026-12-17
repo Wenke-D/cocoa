@@ -20,6 +20,7 @@ import type {
 import { attachment_count } from './attachments'
 import { data_available, data_count } from './data_dir'
 import type { EngineError } from './errors'
+import { recorded_target } from './target'
 import type { Engine } from './engine'
 import {
   campaign_report_rerunnable,
@@ -135,13 +136,14 @@ function broken_entity(
     path: display_path(broken.path),
     manifest: { Invalid: { message: broken.manifest_error?.message ?? 'manifest error' } },
     parameters: [],
+    target_clusters: [],
     mailable: false
   }
 }
 
 function entity_for(
   folder: string,
-  manifest: { name: string; description?: string; mail: unknown },
+  manifest: { name: string; description?: string; mail: unknown; target_clusters?: string[] },
   kind: 'Job' | 'Campaign',
   parameters: ParamSpec[]
 ): Entity {
@@ -153,6 +155,7 @@ function entity_for(
     path: display_path(folder),
     manifest: 'Valid',
     parameters,
+    target_clusters: manifest.target_clusters ?? [],
     mailable: manifest.mail !== null
   }
 }
@@ -164,6 +167,7 @@ function job_run_of(engine: Engine, job_path: string, record: RunRecord, now_iso
   return {
     id: String(record.run_id),
     job_id: job_path,
+    target_cluster: recorded_target(record),
     origin: origin_of(engine, record),
     started_at: started_at(record),
     running_at: running_at(record),
@@ -279,6 +283,7 @@ function campaign_run_of(
         return {
           index,
           job_id: job?.path ?? member.job,
+          target_cluster: member_record === null ? null : recorded_target(member_record),
           parameters: member_record === null ? '' : format_params(all_params(member_record)),
           run_id: String(member.run_id),
           attempts: (member.attempts ?? []).map(String)

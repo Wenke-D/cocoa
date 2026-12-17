@@ -42,6 +42,7 @@ declare global {
       start_run(
         name: string,
         parameters: Params,
+        target_cluster: string | null,
         replaces?: ReplaceTarget,
         mail?: boolean
       ): Promise<StartResult>

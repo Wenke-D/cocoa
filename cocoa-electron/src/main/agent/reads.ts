@@ -32,6 +32,7 @@ export function list_entities(world: World, kind: 'Job' | 'Campaign'): AgentResp
         name: entity.name,
         folder: entity.id,
         manifest: entity.manifest,
+        ...(kind === 'Job' ? { target_clusters: entity.target_clusters } : {}),
         parameters: entity.parameters,
         mailable: entity.mailable,
         runs: ids.length,
@@ -102,6 +103,7 @@ export function job_detail(world: World, name: string): AgentResponse {
       return {
         id: run.id,
         status: run.status,
+        target_cluster: run.target_cluster,
         origin: run.origin,
         started_at: run.started_at,
         running_at: run.running_at,
@@ -127,6 +129,7 @@ export function job_detail(world: World, name: string): AgentResponse {
   return json(200, {
     name: entity.name,
     kind: 'job',
+    target_clusters: entity.target_clusters,
     folder,
     manifest: entity.manifest,
     parameters: entity.parameters,
@@ -165,6 +168,7 @@ export function campaign_detail(world: World, name: string): AgentResponse {
         calls: run.plan.steps.map((step) => ({
           call: step.index,
           job: name_of(step.job_id),
+          target_cluster: step.target_cluster,
           parameters: step.parameters,
           // Follow it under /jobs/{job}: the member is an ordinary job run,
           // and its id only means anything beside that job's name — ids are

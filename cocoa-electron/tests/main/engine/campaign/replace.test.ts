@@ -43,11 +43,14 @@ describe('running a campaign call again', () => {
     const s = await failed_sweep()
     write(s.bad, 'poll-state', 'RUNNING')
 
+    write(s.bad, 'cocoa.toml', read_text(s.bad, 'cocoa.toml').replace('["local"]', '["beta"]'))
+    s.cocoa.reconcile()
     const new_id = await s.cocoa.replace_member(
       s.campaign,
       s.run_id,
       0,
       s.bad,
+      'beta',
       { size: '512' },
       { gpu: '1' }
     )
@@ -58,6 +61,8 @@ describe('running a campaign call again', () => {
       { run_id: 1, job: 'job-b', attempts: [0] }
     ])
     const fresh = s.cocoa.job(s.bad).runs.record(1)
+    expect(fresh.target_cluster).toBe('beta')
+    expect(s.cocoa.job(s.bad).runs.record(0).target_cluster).toBe('local')
     expect(fresh.origin).toEqual({ by: 'campaign', run_id: s.run_id, name: 'nightly', call: 2 })
     expect(fresh.render).toEqual({ size: '512' })
     expect(s.cocoa.job(s.bad).runs.record(0).status).toBe('FAILED')
@@ -65,7 +70,7 @@ describe('running a campaign call again', () => {
 
     const step = build_world(s.cocoa, null).campaign_runs[s.campaign][String(s.run_id)].plan
       .steps[1]
-    expect(step).toMatchObject({ run_id: '1', attempts: ['0'] })
+    expect(step).toMatchObject({ target_cluster: 'beta', run_id: '1', attempts: ['0'] })
 
     write(s.bad, 'poll-state', 'COMPLETED')
     await refresh_to_rest(s.cocoa)
@@ -74,6 +79,7 @@ describe('running a campaign call again', () => {
     const members = JSON.parse(
       read_text(s.campaign, 'runs', String(s.run_id), 'members.json')
     ) as CampaignMembersFile
+    expect(members.members.map((member) => member.target_cluster)).toEqual(['local', 'beta'])
     expect(members.members.map((member) => [member.job, member.run_id])).toEqual([
       ['job-a', 0],
       ['job-b', 1]
@@ -82,18 +88,28 @@ describe('running a campaign call again', () => {
 
   it('refuses a call that succeeded, one still running, and an earlier attempt', async () => {
     const s = await failed_sweep()
-    expect(await failure(s.cocoa.replace_member(s.campaign, s.run_id, 0, s.good, {}, {}))).toBe(
-      'run 0 of `job-a` succeeded; only a call that did not succeed is run again'
-    )
+    expect(
+      await failure(s.cocoa.replace_member(s.campaign, s.run_id, 0, s.good, 'local', {}, {}))
+    ).toBe('run 0 of `job-a` succeeded; only a call that did not succeed is run again')
 
     write(s.bad, 'poll-state', 'RUNNING')
-    await s.cocoa.replace_member(s.campaign, s.run_id, 0, s.bad, { size: '1' }, { gpu: '0' })
+    await s.cocoa.replace_member(
+      s.campaign,
+      s.run_id,
+      0,
+      s.bad,
+      'local',
+      { size: '1' },
+      { gpu: '0' }
+    )
     await settle(s.cocoa)
     await refresh_to_rest(s.cocoa)
-    expect(await failure(s.cocoa.replace_member(s.campaign, s.run_id, 1, s.bad, {}, {}))).toBe(
-      'run 1 of `job-b` (RUNNING) is not finished'
-    )
-    expect(await failure(s.cocoa.replace_member(s.campaign, s.run_id, 0, s.bad, {}, {}))).toBe(
+    expect(
+      await failure(s.cocoa.replace_member(s.campaign, s.run_id, 1, s.bad, 'local', {}, {}))
+    ).toBe('run 1 of `job-b` (RUNNING) is not finished')
+    expect(
+      await failure(s.cocoa.replace_member(s.campaign, s.run_id, 0, s.bad, 'local', {}, {}))
+    ).toBe(
       `run 0 of \`job-b\` is an earlier attempt in campaign run ${s.run_id}; only the call's current run is run again`
     )
   })
@@ -101,15 +117,15 @@ describe('running a campaign call again', () => {
   // Run ids are per job: run 0 of job-a succeeded, run 0 of job-b failed.
   it('tells members apart by job, refuses a non-member and a locked report', async () => {
     const s = await failed_sweep()
-    expect(await failure(s.cocoa.replace_member(s.campaign, s.run_id, 5, s.bad, {}, {}))).toBe(
-      `run 5 of \`job-b\` is not a member of campaign run ${s.run_id}`
-    )
+    expect(
+      await failure(s.cocoa.replace_member(s.campaign, s.run_id, 5, s.bad, 'local', {}, {}))
+    ).toBe(`run 5 of \`job-b\` is not a member of campaign run ${s.run_id}`)
 
     const record = s.cocoa.campaign(s.campaign).runs.record(s.run_id)
     record.report_locked = true
     expect(
       await failure(
-        s.cocoa.replace_member(s.campaign, s.run_id, 0, s.bad, { size: '1' }, { gpu: '0' })
+        s.cocoa.replace_member(s.campaign, s.run_id, 0, s.bad, 'local', { size: '1' }, { gpu: '0' })
       )
     ).toBe(`the report of campaign run ${s.run_id} is locked; unlock it to run a call again`)
   })
@@ -118,7 +134,9 @@ describe('running a campaign call again', () => {
     const s = await failed_sweep()
     const before = structuredClone(s.cocoa.campaign(s.campaign).runs.record(s.run_id))
     expect(
-      await failure(s.cocoa.replace_member(s.campaign, s.run_id, 0, s.bad, { size: '1' }, {}))
+      await failure(
+        s.cocoa.replace_member(s.campaign, s.run_id, 0, s.bad, 'local', { size: '1' }, {})
+      )
     ).toContain('gpu')
     expect(s.cocoa.campaign(s.campaign).runs.record(s.run_id)).toEqual(before)
     expect(s.cocoa.replacing.size).toBe(0)
@@ -130,7 +148,15 @@ describe('running a campaign call again', () => {
       attempted: true,
       at: '2026-10-29T10:00:00.000+01:00'
     }
-    await s.cocoa.replace_member(s.campaign, s.run_id, 0, s.bad, { size: '1' }, { gpu: '0' })
+    await s.cocoa.replace_member(
+      s.campaign,
+      s.run_id,
+      0,
+      s.bad,
+      'local',
+      { size: '1' },
+      { gpu: '0' }
+    )
     expect(s.cocoa.campaign(s.campaign).runs.record(s.run_id).report).toEqual({
       attempted: false
     })
@@ -138,7 +164,15 @@ describe('running a campaign call again', () => {
 
   it('is deleted with the campaign run, earlier attempts included', async () => {
     const s = await failed_sweep()
-    await s.cocoa.replace_member(s.campaign, s.run_id, 0, s.bad, { size: '1' }, { gpu: '0' })
+    await s.cocoa.replace_member(
+      s.campaign,
+      s.run_id,
+      0,
+      s.bad,
+      'local',
+      { size: '1' },
+      { gpu: '0' }
+    )
     await settle(s.cocoa)
     await refresh_to_rest(s.cocoa)
     expect(s.cocoa.job(s.bad).runs.record(1).status).toBe('FAILED')

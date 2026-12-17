@@ -13,7 +13,7 @@ describe('polling', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'quiet')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
 
     write_script(job, 'poll.sh', "echo 'squeue broke' >&2\nexit 3\n")
@@ -39,7 +39,7 @@ describe('polling', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'weird')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
 
     write_script(job, 'poll.sh', "echo 'COCOA_RETURN: HYPERDRIVE'\n")
@@ -60,7 +60,7 @@ describe('a cancel during a refresh', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'racy')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
     await poll_job(cocoa, job)

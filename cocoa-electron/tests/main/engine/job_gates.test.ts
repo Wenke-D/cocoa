@@ -21,12 +21,14 @@ describe('one job is checked and deployed by one start at a time', () => {
     write(job, 'check-state', 'STALE')
     write(job, 'deploy-hold', '')
 
-    const first = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const first = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     let second_id: number | null = null
-    const second = cocoa.start_job(job, { size: '2' }, { gpu: '0' }, 'agent').then((id) => {
-      second_id = id
-      return id
-    })
+    const second = cocoa
+      .start_job(job, 'local', { size: '2' }, { gpu: '0' }, 'agent')
+      .then((id) => {
+        second_id = id
+        return id
+      })
     await sleep(200)
     expect(second_id).toBeNull()
 

@@ -20,6 +20,7 @@ function entity(id: string, extra: Partial<Entity> = {}): Entity {
     parameters: [
       { name: 'size', type: 'string', values: null, list: false, description: 'the size' }
     ],
+    target_clusters: ['local'],
     mailable: false,
     ...extra
   }
@@ -29,6 +30,7 @@ function job_run(id: string, extra: Partial<JobRun> = {}): JobRun {
   return {
     id,
     job_id: 'solver',
+    target_cluster: 'local',
     origin: 'Human',
     started_at: '2026-08-19T10:00:00.000+02:00',
     running_at: null,
@@ -125,8 +127,22 @@ describe('sentences_of', () => {
       by: 'Agent',
       plan: {
         steps: [
-          { index: 0, job_id: 'solver', parameters: '', run_id: '1', attempts: [] },
-          { index: 1, job_id: 'solver', parameters: '', run_id: '3', attempts: [] }
+          {
+            index: 0,
+            job_id: 'solver',
+            target_cluster: 'local',
+            parameters: '',
+            run_id: '1',
+            attempts: []
+          },
+          {
+            index: 1,
+            job_id: 'solver',
+            target_cluster: 'local',
+            parameters: '',
+            run_id: '3',
+            attempts: []
+          }
         ]
       }
     })

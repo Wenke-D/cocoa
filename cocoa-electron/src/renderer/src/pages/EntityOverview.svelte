@@ -176,6 +176,7 @@
           <colgroup>
             <col style="width: 38px" />
             <col style="width: 54px" />
+            <col style="width: 110px" />
             <col />
             <col style="width: 100px" />
             <col style="width: 100px" />
@@ -184,8 +185,8 @@
           </colgroup>
           <thead>
             <tr>
-              <th aria-label="Status"></th><th class="num">Run</th><th class="over-params"
-                >Arguments</th
+              <th aria-label="Status"></th><th class="num">Run</th><th>Target</th><th
+                class="over-params">Arguments</th
               >
               <th>Waited</th><th>Duration</th><th>Started</th><th>By</th>
             </tr>
@@ -201,6 +202,9 @@
               >
                 <td><StatusPill status={run.status} health={run.query_health} compact /></td>
                 <td class="mono num">{run.id}</td>
+                <td class="mono" title={run.target_cluster ?? undefined}
+                  >{run.target_cluster ?? 'not recorded'}</td
+                >
                 <td title={run.parameters}>
                   {#if run.parameters !== ''}<span class="mono params">{run.parameters}</span>{/if}
                 </td>

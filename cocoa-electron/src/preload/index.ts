@@ -9,9 +9,11 @@ const api = {
   start_run: (
     name: string,
     parameters: Record<string, unknown>,
+    target_cluster: string | null,
     replaces?: unknown,
     mail?: boolean
-  ): Promise<unknown> => ipcRenderer.invoke('cocoa:start', name, parameters, replaces, mail),
+  ): Promise<unknown> =>
+    ipcRenderer.invoke('cocoa:start', name, parameters, target_cluster, replaces, mail),
 
   cancel: (target: unknown): Promise<unknown> => ipcRenderer.invoke('cocoa:cancel', target),
 

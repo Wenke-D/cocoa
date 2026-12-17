@@ -7,6 +7,7 @@ import { EngineError } from '../errors'
 import * as invoke from '../invoke'
 import type { Invocation } from '../invoke'
 import type { JobManifest } from '../manifest'
+import { target_env } from '../target'
 import type { Job } from './job'
 
 /** What `check` said, when it allows a start at all (§7.5). */
@@ -16,15 +17,27 @@ export interface CheckAnswer {
 }
 
 /**
- * Runs the job's `check` (§7.5). Answers `CURRENT` or `STALE`; a
- * `CONFLICT`, and a check that could not say, refuse the start by
- * throwing — with nothing recorded, since no run exists yet.
+ * Runs the job's `check` for one target cluster (§7.5): each target has its
+ * own deployment, so the script is asked about the one in
+ * `COCOA_TARGET_CLUSTER`. Answers `CURRENT` or `STALE`; a `CONFLICT`, and a
+ * check that could not say, refuse the start by throwing — with nothing
+ * recorded, since no run exists yet.
  */
-export async function check(engine: Engine, job: Job, manifest: JobManifest): Promise<CheckAnswer> {
+export async function check(
+  engine: Engine,
+  job: Job,
+  manifest: JobManifest,
+  target: string
+): Promise<CheckAnswer> {
   const script = manifest.check.display
   let invocation: Invocation
   try {
-    invocation = await invoke.run(job.path, [...manifest.check.words], engine.config.check_timeout)
+    invocation = await invoke.run(
+      job.path,
+      [...manifest.check.words],
+      engine.config.check_timeout,
+      target_env(target)
+    )
   } catch (cause) {
     throw EngineError.io(job.path, cause)
   }
@@ -51,7 +64,7 @@ export async function check(engine: Engine, job: Job, manifest: JobManifest): Pr
     // The script's own judgement, and the whole of it: cocoa does not know
     // what a deploy would collide with, only that the folder says it would.
     throw EngineError.validation(
-      `\`${manifest.name}\` cannot start now: deploying it would conflict` +
+      `\`${manifest.name}\` cannot start on \`${target}\` now: deploying it would conflict` +
         (reason !== undefined ? `. Why: ${reason}` : '')
     )
   }

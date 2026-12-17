@@ -10,7 +10,7 @@ afterEach(cleanup_temp_dirs)
 describe('deletion', () => {
   /** Starts a run and walks it to SUCCEEDED, report on disk. */
   async function finished_run(cocoa: ReturnType<typeof engine>, job: string): Promise<number> {
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
     await poll_job(cocoa, job)
@@ -48,7 +48,7 @@ describe('deletion', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'busy')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
     await poll_job(cocoa, job)
@@ -72,8 +72,8 @@ describe('deletion', () => {
     const campaign = campaign_folder(dir, 'sweep', [])
     const cocoa = engine(dir)
     plan_lines(campaign, [
-      '{"job": "member-job", "params": {"size": "1", "gpu": "0"}}',
-      '{"job": "member-job", "params": {"size": "2", "gpu": "0"}}'
+      '{"job": "member-job", "target_cluster": "local", "params": {"size": "1", "gpu": "0"}}',
+      '{"job": "member-job", "target_cluster": "local", "params": {"size": "2", "gpu": "0"}}'
     ])
 
     const start = await cocoa.start_campaign(campaign, { mesh: 'fine' }, 'human')

@@ -38,6 +38,7 @@ description = "Which GPU to pin to"
 
 const VALID_JOB = `
 kind        = "job"
+target_clusters = ["local", "beta"]
 name        = "solver-gpu"
 description = "GPU solver sweep"
 
@@ -91,6 +92,7 @@ describe('load_manifest', () => {
     if (manifest.kind !== 'job') {
       return
     }
+    expect(manifest.target_clusters).toEqual(['local', 'beta'])
     expect(manifest.name).toBe('solver-gpu')
     expect(manifest.render_params).toEqual([
       { name: 'size', type: 'string', values: null, list: false, description: 'Nodes to request' },
@@ -106,6 +108,23 @@ describe('load_manifest', () => {
     expect(manifest.launch.words).toEqual(['./launch.sh'])
     expect(manifest.description).toBe('GPU solver sweep')
   })
+
+  it.each(['', '[]', '"a"', '["a", "a"]', '["  "]', '[1]', '["a\\u0000b"]'])(
+    'requires distinct usable target names (%s)',
+    (value) => {
+      const dir = temp_dir()
+      write(dir, 'job.sbatch.tmpl', TEMPLATE)
+      write(
+        dir,
+        'cocoa.toml',
+        VALID_JOB.replace(
+          'target_clusters = ["local", "beta"]',
+          value ? 'target_clusters = ' + value : ''
+        )
+      )
+      expect(refused(dir)).toContain('target_clusters')
+    }
+  )
 
   it('loads a valid campaign', () => {
     const dir = temp_dir()
@@ -370,13 +389,13 @@ params = []
 
   it('rejects missing required tables and commands', () => {
     const dir = temp_dir()
-    write(dir, 'cocoa.toml', 'kind = "job"\nname = "x"\n')
+    write(dir, 'cocoa.toml', 'kind = "job"\nname = "x"\ntarget_clusters = ["local"]\n')
     expect(refused(dir)).toContain('[render]')
 
     write(
       dir,
       'cocoa.toml',
-      'kind = "job"\nname = "x"\n[render]\ntemplate = "t.tmpl"\nparams = []\n' +
+      'kind = "job"\nname = "x"\ntarget_clusters = ["local"]\n[render]\ntemplate = "t.tmpl"\nparams = []\n' +
         '[launch]\ncommand = "./l"\nparams = []\n[poll]\n[report]\ncommand = "./r"\n' +
         '[cancel]\ncommand = "./c"\n[check]\ncommand = "./k"\n[deploy]\ncommand = "./d"\n'
     )

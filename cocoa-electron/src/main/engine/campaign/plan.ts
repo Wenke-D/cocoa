@@ -7,17 +7,20 @@ import type { Invocation } from '../invoke'
 import type { Params } from '@shared/params'
 import { argv_of } from '@shared/params'
 import { param_problems, validate_params } from '../params'
+import { target_problem } from '../target'
 import type { Campaign } from './campaign'
 
 export interface PlanInstance {
   job_path: string
   job_name: string
+  target_cluster: string
   render: Params
   launch: Params
 }
 
 interface PlanLine {
   job: string
+  target_cluster: unknown
   /** As the plan wrote them: JSON values, checked against the job's manifest below. */
   params: Record<string, unknown>
 }
@@ -77,6 +80,10 @@ export async function plan_campaign(
       [...job_manifest.render_params, ...job_manifest.launch_params],
       planned.params
     )
+    const problem = target_problem(job_manifest.target_clusters, planned.target_cluster)
+    if (problem !== null) {
+      wrong.push(problem)
+    }
     if (wrong.length > 0) {
       problems.push(`call ${call}: job \`${planned.job}\` — ${wrong.join('; ')}`)
       continue
@@ -91,7 +98,13 @@ export async function plan_campaign(
         launch[name] = value
       }
     }
-    instances.push({ job_path: job.path, job_name: job_manifest.name, render, launch })
+    instances.push({
+      job_path: job.path,
+      job_name: job_manifest.name,
+      target_cluster: planned.target_cluster as string,
+      render,
+      launch
+    })
   }
 
   if (problems.length > 0) {
@@ -128,5 +141,5 @@ function parse_plan_line(line: string): PlanLine {
     }
     params[name] = param_value
   }
-  return { job, params }
+  return { job, target_cluster: object.target_cluster, params }
 }

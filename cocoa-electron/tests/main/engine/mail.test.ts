@@ -23,6 +23,7 @@ function with_mail(folder: string): void {
     folder,
     'mail.sh',
     [
+      'echo "$COCOA_TARGET_CLUSTER" > mailed-cluster',
       'echo "$@" > mailed',
       'out=""',
       'while [ $# -gt 0 ]; do case "$1" in --out) out="$2"; shift 2 ;; *) shift ;; esac; done',
@@ -49,7 +50,7 @@ class Outbox implements Mailer {
 }
 
 async function started_run(cocoa: Engine, job: string): Promise<number> {
-  const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+  const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
   await settle(cocoa)
   return run_id
 }
@@ -106,6 +107,7 @@ describe('a run’s mail', () => {
     // A regenerate is not a first report: nothing more is sent unasked.
     cocoa.request_report(job, run_id)
     await refresh_to_rest(cocoa)
+    expect(read_text(job, 'mailed-cluster').trim()).toBe('local')
     expect(outbox.sent).toHaveLength(1)
   })
 
@@ -226,6 +228,7 @@ describe('a run’s mail', () => {
       start.run_id,
       start.members[0].run_id,
       job,
+      'local',
       { size: '256' },
       { gpu: '0' }
     )

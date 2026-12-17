@@ -6,6 +6,7 @@ import * as invoke from '../invoke'
 import type { Invocation } from '../invoke'
 import { apply_status, now_stamp } from '../record'
 import { is_cancellable } from '../status'
+import { run_env } from '../target'
 import type { Job } from './job'
 
 /** Why a `DEPLOYING` run is not cancelled: it has not been submitted (§7.6). */
@@ -30,7 +31,7 @@ export async function cancel_run(engine: Engine, job: Job, run_id: number): Prom
   const argv = [...manifest.cancel.words, '--submission', record.submission_id]
   let invocation: Invocation
   try {
-    invocation = await invoke.run(job.path, argv, engine.config.cancel_timeout)
+    invocation = await invoke.run(job.path, argv, engine.config.cancel_timeout, run_env(record))
   } catch (cause) {
     throw EngineError.io(job.path, cause)
   }

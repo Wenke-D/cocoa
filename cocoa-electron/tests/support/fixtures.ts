@@ -53,7 +53,9 @@ export function campaign_folder(dir: string, name: string, job_names: string[]):
   const folder = copy_fixture('campaign', dir, name)
   plan_lines(
     folder,
-    job_names.map((job) => `{"job": "${job}", "params": {"size": "256", "gpu": "0"}}`)
+    job_names.map(
+      (job) => `{"job": "${job}", "target_cluster": "local", "params": {"size": "256", "gpu": "0"}}`
+    )
   )
   return folder
 }

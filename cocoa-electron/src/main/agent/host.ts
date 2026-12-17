@@ -50,8 +50,16 @@ function deps_of({ engine, publisher, refresher }: Workspace): AgentDeps {
     current_world: () => publisher.current_world(),
     // Writes take exactly the path a click takes: the same operation, the
     // same publish. Only the trigger differs.
-    start: async (name, parameters, mail) => {
-      const result = await operations.start_run(engine, name, parameters, 'agent', undefined, mail)
+    start: async (name, parameters, mail, target_cluster) => {
+      const result = await operations.start_run(
+        engine,
+        name,
+        parameters,
+        target_cluster,
+        'agent',
+        undefined,
+        mail
+      )
       publisher.publish_cycle()
       return result
     },

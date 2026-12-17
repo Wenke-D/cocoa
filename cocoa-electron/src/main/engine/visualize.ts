@@ -5,6 +5,8 @@
 
 import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
+import { child_env } from './invoke'
+import { run_env } from './target'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -76,6 +78,7 @@ export async function visualize(
     entity.path,
     visualize_argv(entity, manifest.visualize, run_id),
     manifest.visualize.display,
+    child_env(entity instanceof Job ? run_env(entity.runs.record(run_id)) : {}),
     on_failure
   )
 }
@@ -89,6 +92,7 @@ async function start_detached(
   cwd: string,
   argv: string[],
   script: string,
+  env: NodeJS.ProcessEnv,
   on_failure: (error: EngineError) => void
 ): Promise<void> {
   const log_dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cocoa-visualize-'))
@@ -97,7 +101,7 @@ async function start_detached(
   let child: ChildProcess
   const log = fs.openSync(log_path, 'w')
   try {
-    child = spawn(argv[0], argv.slice(1), { cwd, detached: true, stdio: ['ignore', log, log] })
+    child = spawn(argv[0], argv.slice(1), { cwd, env, detached: true, stdio: ['ignore', log, log] })
   } finally {
     fs.closeSync(log)
   }

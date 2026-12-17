@@ -15,7 +15,7 @@ describe('launches in flight', () => {
     const job = job_folder(dir, 'close-me')
     write_script(job, 'launch.sh', 'echo "COCOA_RETURN: sub-landed"\ntouch answered\n')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
 
     // The script gets to answer, and a moment to exit, before the close — the
     // wait is the test's, standing in for a user who saw the run land; the
@@ -37,7 +37,7 @@ describe('launches in flight', () => {
     const job = job_folder(dir, 'hung')
     write_script(job, 'launch.sh', "sleep 30\necho 'COCOA_RETURN: late'\n")
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
 
     cocoa.close()
 

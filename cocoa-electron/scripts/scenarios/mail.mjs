@@ -61,6 +61,8 @@ export async function run({ page, shot, log, wait_text }) {
   await page.locator('button.start').click()
   await wait_text('it is sent to ada@example.org, bob@example.org')
   await page.locator('#param-nodes').fill('8')
+  await page.locator('#target-cluster').click()
+  await page.getByRole('option', { name: 'local', exact: true }).click()
   await page.locator('#param-gpu').fill('0')
   await toggle.click()
   await shot('launch-mail-on')
@@ -108,6 +110,7 @@ export async function run({ page, shot, log, wait_text }) {
     throw new Error(`a start with mail on of an experiment with no mail script was not refused`)
   }
   const started = await agent('/experiments/solver-gpu/runs', {
+    target_cluster: 'local',
     parameters: { nodes: '4', gpu: '1' },
     mail: true
   })

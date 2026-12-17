@@ -30,7 +30,7 @@ describe('a manifest that does not load', () => {
     cocoa.reconcile()
 
     expect(cocoa.job(folder).manifest_error?.message).toContain('kind')
-    expect(await failure(cocoa.start_job(folder, {}, {}, 'human'))).toContain('kind')
+    expect(await failure(cocoa.start_job(folder, 'local', {}, {}, 'human'))).toContain('kind')
   })
 
   it('is listed as what it was, else as what it declares, else as a job', () => {
@@ -99,7 +99,7 @@ describe('folders that come and go', () => {
 
     const job = job_folder(dir, 'come-and-go')
     cocoa.reconcile()
-    await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
 
     const elsewhere = path.join(temp_dir(), 'moved')
@@ -117,7 +117,7 @@ describe('folders that come and go', () => {
     const job = job_folder(dir, 'launching')
     write_script(job, 'launch.sh', "sleep 5\necho 'COCOA_RETURN: late'\n")
     const cocoa = engine(dir)
-    await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
 
     fs.rmSync(path.join(job, 'cocoa.toml'))
     cocoa.reconcile()
@@ -146,7 +146,7 @@ describe('a closed workspace', () => {
     write_script(job, 'report.sh', 'touch reporting\nexec sleep 30\n')
     write(job, 'poll-state', 'COMPLETED')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
 
     const pass = refresh_to_rest(cocoa)
@@ -157,8 +157,8 @@ describe('a closed workspace', () => {
     await pass
 
     expect(engine(dir).job(job).runs.record(run_id).status).toBe('REPORTING')
-    expect(await failure(cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human'))).toContain(
-      'has closed'
-    )
+    expect(
+      await failure(cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human'))
+    ).toContain('has closed')
   })
 })

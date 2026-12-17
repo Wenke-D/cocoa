@@ -78,6 +78,7 @@ export function register_ipc(): void {
       event,
       name: string,
       parameters: Record<string, unknown>,
+      target_cluster: string | null,
       replaces?: ReplaceTarget,
       mail?: boolean
     ): Promise<StartResult> => {
@@ -86,6 +87,7 @@ export function register_ipc(): void {
         engine,
         name,
         parameters,
+        target_cluster,
         'human',
         replaces,
         mail === true

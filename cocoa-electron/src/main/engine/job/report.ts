@@ -5,6 +5,7 @@ import { attachment_arg, prepare_attachments, settle_attachments } from '../atta
 import { data_args, data_available } from '../data_dir'
 import type { Engine } from '../engine'
 import { EngineError } from '../errors'
+import { run_env } from '../target'
 import * as invoke from '../invoke'
 import type { Invocation } from '../invoke'
 import { apply_status, mail_off, now_stamp } from '../record'
@@ -143,7 +144,7 @@ export async function report_run(engine: Engine, job: Job, run_id: number): Prom
       job.path,
       argv,
       engine.config.report_timeout,
-      {},
+      run_env(record),
       engine.closing.signal
     )
   } catch (cause) {

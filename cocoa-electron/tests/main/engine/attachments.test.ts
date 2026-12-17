@@ -38,7 +38,7 @@ function attaching_report(folder: string): void {
 }
 
 async function completed_run(cocoa: Engine, job: string): Promise<number> {
-  const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+  const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
   await settle(cocoa)
   write(job, 'poll-state', 'COMPLETED')
   await poll_job(cocoa, job)

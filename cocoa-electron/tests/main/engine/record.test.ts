@@ -8,7 +8,7 @@ import type { Status } from '../../../src/main/engine/status'
 const at = (minute: number): string => `2026-08-23T10:0${minute}:00.000+02:00`
 
 function record_through(...statuses: Status[]): RunRecord {
-  const record = new_run_record(0, 'sub-0', {}, {}, { by: 'human' }, at(0))
+  const record = new_run_record(0, 'local', 'sub-0', {}, {}, { by: 'human' }, at(0))
   statuses.forEach((status, index) => apply_status(record, status, at(index + 1)))
   return record
 }

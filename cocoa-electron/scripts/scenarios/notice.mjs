@@ -24,6 +24,8 @@ export async function run({ page, shot, log, wait_text, library }) {
   await page.locator('button.start').click()
   await page.locator('form').waitFor({ timeout: 10_000 })
   await page.locator('#param-nodes').fill('2')
+  await page.locator('#target-cluster').click()
+  await page.getByRole('option', { name: 'local', exact: true }).click()
   await page.locator('#param-gpu').fill('1')
   await page.locator('button[type="submit"]').click()
 

@@ -62,15 +62,19 @@ export function help(): AgentResponse {
         method: 'GET',
         path: '/jobs',
         answers:
-          'every Job in the window: name, folder, declared parameters, whether its reports ' +
+          'every Job in the window: name, folder, target_clusters, declared parameters, whether its reports ' +
           'can be mailed (mailable), run tallies'
       },
-      { method: 'GET', path: '/campaigns', answers: 'every Campaign, in the same shape' },
+      {
+        method: 'GET',
+        path: '/campaigns',
+        answers: 'every Campaign, in the same shape without target_clusters'
+      },
       {
         method: 'GET',
         path: '/jobs/{name}',
         answers:
-          'one Job and its runs, oldest first, each run with the locations to read directly ' +
+          'one Job with target_clusters and its runs, oldest first. Each run has its recorded target_cluster and file locations ' +
           '(run_dir, record, report, attachments, data), whether its report is on its way ' +
           '(report_running) or locked (report_locked), and its mail: {on, sent_at, sent_to, ' +
           'error}, or null for a Job with no mail script. A run is a sequence of steps, and ' +
@@ -95,7 +99,7 @@ export function help(): AgentResponse {
           'one Campaign and its runs, each with the calls it dispatched, its locations ' +
           '(run_dir, record, members, report), and whether its report is running ' +
           '(report_running) or locked (report_locked), and its mail as a Job run’s. A call’s ' +
-          'run_id is its current run; attempts lists the earlier runs a person replaced, ' +
+          'target_cluster and run_id identify its current run. attempts lists the earlier runs a person replaced, ' +
           'oldest first. A Campaign run’s status is derived from its members: Starting, ' +
           'Running or Cancelling while any is active; then the first step, in a run’s order ' +
           'of steps, that failed in any member (Failed only when a member’s execution failed; ' +
@@ -106,13 +110,17 @@ export function help(): AgentResponse {
       {
         method: 'POST',
         path: '/experiments/{name}/runs',
-        body: { parameters: { '<declared name>': '<value>' }, mail: false },
+        body: {
+          target_cluster: '<Job target only>',
+          parameters: { '<declared name>': '<value>' },
+          mail: false
+        },
         answers:
-          'starts the Job or Campaign; 201 with {run_id}. Every declared parameter must be ' +
+          'starts the Job or Campaign; 201 with {run_id}. For a Job, pass one of its target_clusters as target_cluster. Omit it for a Campaign. Every declared parameter must be ' +
           'supplied, shaped as declared — GET /jobs/{name} lists them with type, values and ' +
           'description: a string, or a list of strings for a list, each ' +
           'enum value one of its `values`. Every start runs the Job’s check first (a Campaign ' +
-          'start checks each Job it calls, once): CURRENT launches at once and the run ' +
+          'start checks each Job and target pair once): CURRENT launches at once and the run ' +
           'appears STARTING; STALE runs the Job’s deploy first and the run appears DEPLOYING ' +
           'until it is done (a failed deploy leaves it Deploy failed, with the output in error and ' +
           'deploy.error); CONFLICT refuses the start with a 400 carrying the check’s reason, ' +

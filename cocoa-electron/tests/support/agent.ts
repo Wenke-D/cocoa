@@ -29,6 +29,7 @@ export function world(): World {
         { name: 'nodes', type: 'string', values: null, list: false, description: 'the nodes' },
         { name: 'gpu', type: 'string', values: null, list: false, description: 'the gpu' }
       ],
+      target_clusters: ['local'],
       mailable: false
     },
     {
@@ -41,6 +42,7 @@ export function world(): World {
       parameters: [
         { name: 'sweep', type: 'string', values: null, list: false, description: 'the sweep' }
       ],
+      target_clusters: [],
       mailable: true
     }
   ]
@@ -49,6 +51,7 @@ export function world(): World {
       '0': {
         id: '0',
         job_id: FOLDER,
+        target_cluster: 'local',
         origin: 'Human',
         started_at: '2026-08-20T10:00:00.000+02:00',
         running_at: '2026-08-20T10:00:30.000+02:00',
@@ -71,6 +74,7 @@ export function world(): World {
       '1': {
         id: '1',
         job_id: FOLDER,
+        target_cluster: 'local',
         origin: 'Agent',
         started_at: '2026-08-20T11:00:00.000+02:00',
         running_at: '2026-08-20T11:00:20.000+02:00',
@@ -104,7 +108,16 @@ export function world(): World {
         parameters: '--sweep full',
         params: { sweep: 'full' },
         plan: {
-          steps: [{ index: 0, job_id: FOLDER, parameters: '--nodes 4', run_id: '0', attempts: [] }]
+          steps: [
+            {
+              index: 0,
+              job_id: FOLDER,
+              target_cluster: 'local',
+              parameters: '--nodes 4',
+              run_id: '0',
+              attempts: []
+            }
+          ]
         },
         status: 'Running',
         query_health: 'Healthy',

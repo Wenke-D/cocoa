@@ -14,7 +14,7 @@ describe('cancel', () => {
     const dir = temp_dir()
     const job = job_folder(dir, 'cancel-me')
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'RUNNING')
     await poll_job(cocoa, job)
@@ -37,7 +37,7 @@ describe('a run waiting on its deploy', () => {
     write(job, 'check-state', 'STALE')
     write(job, 'deploy-hold', '')
 
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     expect(await failure(cocoa.cancel_run(job, run_id))).toBe(
       `run ${run_id} is waiting on its job’s deploy; there is no submission to cancel until it launches`
     )

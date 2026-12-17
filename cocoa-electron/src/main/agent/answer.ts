@@ -36,7 +36,12 @@ export interface AgentDeps {
    * Starts an experiment by name, stamped as the agent's (§43). `mail` turns
    * the new run's mail on, as the Start page's switch does.
    */
-  start(name: string, parameters: Record<string, unknown>, mail: boolean): Promise<StartResult>
+  start(
+    name: string,
+    parameters: Record<string, unknown>,
+    mail: boolean,
+    target_cluster: unknown
+  ): Promise<StartResult>
   /** Regenerates a job run's or a campaign run's report: marks it due, as a click does. */
   rerun_report(target: RerunReportTarget): RerunReportResult
   /** Locks or unlocks a job run's or a campaign run's report, as its button does. */

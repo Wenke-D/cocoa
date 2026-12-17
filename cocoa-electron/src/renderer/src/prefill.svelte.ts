@@ -1,6 +1,7 @@
 // The history's row menu (§22.6): a run's parameters, used again — and a
 // campaign call's, by a run that takes the call's place (§18.3).
 
+import { job_run } from '@shared/world'
 import type { Params } from '@shared/params'
 import { check_value } from '@shared/params'
 import type { ReplaceTarget, StartResult } from '@shared/protocol'
@@ -17,6 +18,7 @@ export interface Prefill {
   entity_id: string
   /** Only values that still fit the manifest: the rest were dropped, and said. */
   values: Params
+  target_cluster: string | null
   /** The campaign call the run will take the place of (convention §8.5), or `null`. */
   replaces: ReplaceTarget | null
 }
@@ -29,6 +31,7 @@ export interface Prefill {
  */
 export async function start_again(
   entity_id: string,
+  run_id: string,
   params: Params,
   replaces: ReplaceTarget | null = null
 ): Promise<void> {
@@ -37,16 +40,22 @@ export async function start_again(
     notify('That experiment is no longer in the Explorer.')
     return
   }
+  const target = job_run(app.world, entity_id, run_id)?.target_cluster ?? null
+  if (entity.kind === 'Job' && (target === null || !entity.target_clusters.includes(target))) {
+    prefill_start(entity_id, run_id, params, replaces)
+    return
+  }
   let result: StartResult
   try {
     // The params come off a run in the world, a `$state` proxy: the bridge
     // clones what it is handed, and a proxy does not clone.
     result =
       replaces === null
-        ? await window.cocoa.start_run(entity.name, $state.snapshot(params))
+        ? await window.cocoa.start_run(entity.name, $state.snapshot(params), target)
         : await window.cocoa.start_run(
             entity.name,
             $state.snapshot(params),
+            target,
             $state.snapshot(replaces)
           )
   } catch (error) {
@@ -96,13 +105,23 @@ export function prefill_start(
   }
   const declared = entity.parameters.map((spec) => spec.name)
   const extra = Object.keys(params).filter((name) => !declared.includes(name))
-  app.prefill = { entity_id, values, replaces }
+  const previous = job_run(app.world, entity_id, run_id)?.target_cluster ?? null
+  const target_cluster =
+    previous !== null && entity.target_clusters.includes(previous) ? previous : null
+  app.prefill = { entity_id, values, target_cluster, replaces }
   navigate({ page: 'start', entity_id })
-  if (missing.length === 0 && extra.length === 0 && unfit.length === 0) {
+  const problems: string[] = []
+  if (entity.kind === 'Job' && target_cluster === null) {
+    problems.push(
+      previous === null
+        ? 'no target cluster was recorded, choose one'
+        : 'target cluster “' + previous + '” is no longer available, choose another'
+    )
+  }
+  if (problems.length === 0 && missing.length === 0 && extra.length === 0 && unfit.length === 0) {
     notify(`Parameters of run ${run_id} filled in.`)
     return
   }
-  const problems: string[] = []
   if (missing.length > 0) {
     problems.push(`${quoted(missing)} ${missing.length === 1 ? 'is' : 'are'} new and left empty`)
   }

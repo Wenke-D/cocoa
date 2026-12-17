@@ -73,7 +73,7 @@
     {/if}
     <ContextMenu.Item
       disabled={blocked !== null}
-      onSelect={() => void start_again(step.job_id, run?.params ?? {}, replaces)}
+      onSelect={() => void start_again(step.job_id, step.run_id, run?.params ?? {}, replaces)}
     >
       Start over
     </ContextMenu.Item>

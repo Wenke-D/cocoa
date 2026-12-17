@@ -21,6 +21,7 @@ function with_visualize(folder: string): void {
     folder,
     'visualize.sh',
     [
+      'echo "$COCOA_TARGET_CLUSTER" > visualized-cluster',
       'echo "$@" > visualized',
       'code=$(cat visualize-exit 2>/dev/null || echo 0)',
       '[ "$code" = 0 ] || echo "no display to open" >&2',
@@ -31,7 +32,7 @@ function with_visualize(folder: string): void {
 }
 
 async function completed_run(cocoa: Engine, job: string): Promise<number> {
-  const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+  const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
   await settle(cocoa)
   write(job, 'poll-state', 'COMPLETED')
   await poll_job(cocoa, job)
@@ -60,6 +61,7 @@ describe('visualize', () => {
     expect(await visualized(job)).toBe(
       `--run ${run_id} --report-dir report --attachment-dir runs/${run_id}/report/attachment`
     )
+    expect(read_text(job, 'visualized-cluster').trim()).toBe('local')
     expect(failures).toEqual([])
   })
 
@@ -68,7 +70,7 @@ describe('visualize', () => {
     const job = postprocess_job_folder(dir, 'reduced')
     with_visualize(job)
     const cocoa = engine(dir)
-    const run_id = await cocoa.start_job(job, { size: '1' }, { gpu: '0' }, 'human')
+    const run_id = await cocoa.start_job(job, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     write(job, 'poll-state', 'COMPLETED')
     await refresh_to_rest(cocoa)
@@ -95,7 +97,7 @@ describe('visualize', () => {
     const viewed = job_folder(dir, 'viewed')
     with_visualize(viewed)
     cocoa.reconcile()
-    const running = await cocoa.start_job(viewed, { size: '1' }, { gpu: '0' }, 'human')
+    const running = await cocoa.start_job(viewed, 'local', { size: '1' }, { gpu: '0' }, 'human')
     await settle(cocoa)
     await expect(cocoa.visualize(viewed, running, () => {})).rejects.toThrow(
       `run ${running} has no report to visualize`

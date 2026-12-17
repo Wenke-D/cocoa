@@ -16,6 +16,7 @@
   import { navigate } from '../navigation'
   import { notify } from '../notice'
   import { take_prefill } from '../prefill.svelte'
+  import { selected_target, type Selection } from '../target_selection'
   import { app } from '../state.svelte'
   import { call_of, entity_name, entity_of } from '../world_queries'
   import { Button } from '$lib/components/ui/button'
@@ -40,6 +41,9 @@
   // ticked, in the manifest's order.
   let text = $state<Record<string, string>>({})
   let ticked = $state<Record<string, string[]>>({})
+  let choice = $state<Selection>(undefined)
+  const target = $derived(selected_target(entity?.target_clusters ?? [], choice))
+  const needs_target = $derived(entity?.kind === 'Job' && target === '')
   let submitting = $state(false)
   let error = $state<string | null>(null)
   /** The campaign call this run takes the place of (§18.3), from a call's Refill. */
@@ -77,9 +81,17 @@
   // Empty, unless a run in the history was asked to fill it (§22.6). The
   // prefill is read untracked: taking it clears it, and the effect must not
   // run again for that.
+  let draft_for: string | undefined
+  let last_target = ''
   $effect(() => {
-    if (entity !== undefined) {
+    if (entity === undefined) {
+      return
+    }
+    const names = entity.target_clusters
+    if (draft_for !== entity_id) {
+      draft_for = entity_id
       const taken = untrack(() => take_prefill(entity_id))
+      choice = taken === null ? undefined : taken.target_cluster
       const prefill = taken?.values ?? {}
       replaces = taken?.replaces ?? null
       const next_text: Record<string, string> = {}
@@ -96,8 +108,20 @@
       }
       text = next_text
       ticked = next_ticked
+    } else if (last_target && !names.includes(last_target)) {
+      choice = null
+      notify(
+        'Target cluster “' + last_target + '” is no longer available. Choose another.',
+        'error'
+      )
     }
+    last_target = untrack(() => selected_target(names, choice))
   })
+
+  function select_target(value: string): void {
+    choice = value || null
+    last_target = value
+  }
 
   function tick(name: string, value: string, on: boolean, order: string[]): void {
     const had = ticked[name] ?? []
@@ -134,32 +158,33 @@
 
   async function submit(event: SubmitEvent): Promise<void> {
     event.preventDefault()
-    if (entity === undefined || submitting) {
+    if (entity === undefined || submitting || needs_target) {
       return
     }
     submitting = true
     error = null
     let result: StartResult
     // A proxy does not cross IPC; the replacement goes as a plain object.
-    const target = replaces === null ? undefined : $state.snapshot(replaces)
+    const replacement = replaces === null ? undefined : $state.snapshot(replaces)
     try {
       result = await window.cocoa.start_run(
         entity.name,
         values_of(entity.parameters),
-        target,
+        entity.kind === 'Job' ? target : null,
+        replacement,
         entity.mailable && mail && blocker === null
       )
     } catch (cause) {
       result = { ok: false, message: (cause as Error).message }
     }
     submitting = false
-    if (result.ok && target !== undefined) {
+    if (result.ok && replacement !== undefined) {
       // The new run is the call now: shown in the campaign's context (§19).
-      notify(`Run ${result.run_id} started in place of run ${target.run_id}.`)
+      notify(`Run ${result.run_id} started in place of run ${replacement.run_id}.`)
       navigate({
         page: 'campaign_child',
-        campaign_id: target.campaign_id,
-        campaign_run_id: target.campaign_run_id,
+        campaign_id: replacement.campaign_id,
+        campaign_run_id: replacement.campaign_run_id,
         job_id: entity_id,
         run_id: result.run_id
       })
@@ -197,6 +222,25 @@
       <p class="replacing">{replacing}</p>
     {/if}
     <form class="panel" onsubmit={submit}>
+      {#if entity.kind === 'Job'}
+        <div class="field">
+          <Label for="target-cluster" class="name">Target cluster</Label>
+          <Select.Root
+            type="single"
+            value={target}
+            onValueChange={select_target}
+            disabled={submitting}
+          >
+            <Select.Trigger id="target-cluster" class="w-full">{target || 'Choose…'}</Select.Trigger
+            >
+            <Select.Content>
+              {#each entity.target_clusters as value (value)}
+                <Select.Item {value} label={value} />
+              {/each}
+            </Select.Content>
+          </Select.Root>
+        </div>
+      {/if}
       {#each entity.parameters as spec (spec.name)}
         {@const id = `param-${spec.name}`}
         <div class="field">
@@ -276,7 +320,7 @@
       {/if}
 
       <div class="actions">
-        <Button type="submit" disabled={submitting}>
+        <Button type="submit" disabled={submitting || needs_target}>
           {#if submitting}<Spinner />Launching…{:else}<PlayIcon />Launch{/if}
         </Button>
       </div>

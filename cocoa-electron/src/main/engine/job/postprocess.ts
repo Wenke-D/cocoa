@@ -4,6 +4,7 @@
 import { discard_staging, install_staging, prepare_staging, staging_count } from '../data_dir'
 import type { Engine } from '../engine'
 import { EngineError, as_engine_error } from '../errors'
+import { run_env } from '../target'
 import * as invoke from '../invoke'
 import type { Invocation } from '../invoke'
 import { apply_status, now_stamp } from '../record'
@@ -68,7 +69,7 @@ export async function postprocess_run(engine: Engine, job: Job, run_id: number):
       job.path,
       argv,
       command.timeout ?? engine.config.postprocess_timeout,
-      {},
+      run_env(record),
       engine.closing.signal
     )
     failure = failure_of(command.display, invocation, job.path, staging)

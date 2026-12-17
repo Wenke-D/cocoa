@@ -71,7 +71,7 @@ export async function run({ page, shot, log, wait_text, library, socket_path }) 
     socket_path,
     'POST',
     '/experiments/solver-gpu/runs',
-    JSON.stringify({ parameters: { nodes: '8', gpu: '1' } })
+    JSON.stringify({ target_cluster: 'local', parameters: { nodes: '8', gpu: '1' } })
   )
   log('POST /experiments/solver-gpu/runs →', started.status, started.text)
   expect_status(started, 201, 'start')
@@ -103,7 +103,7 @@ export async function run({ page, shot, log, wait_text, library, socket_path }) 
     socket_path,
     'POST',
     '/experiments/solver-gpu/runs',
-    JSON.stringify({ parameters: { nodes: '8', gpu: '1' } })
+    JSON.stringify({ target_cluster: 'local', parameters: { nodes: '8', gpu: '1' } })
   )
   log('start after the config changed →', refused.status, refused.text)
   expect_status(refused, 400, 'conflicting start')

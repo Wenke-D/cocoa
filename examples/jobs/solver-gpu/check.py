@@ -2,7 +2,7 @@
 """Mock check: is the deployed copy of solver.cfg the one in this folder?
 
 Answers all three ways a check can:
-  CURRENT   deployed/solver.cfg matches solver.cfg — launch as is
+  CURRENT   deployed/<target>/solver.cfg matches solver.cfg — launch as is
   STALE     it is missing or differs, and nothing is running — deploy first
   CONFLICT  it differs while a run is still active: deploying would swap the
             config out from under that run, so the start is refused
@@ -31,7 +31,10 @@ def read(path):
 
 
 source = read(os.path.join(here, "solver.cfg"))
-deployed = read(os.path.join(here, "deployed", "solver.cfg"))
+target = os.environ["COCOA_TARGET_CLUSTER"]
+if target not in ("local", "beta"):
+    raise SystemExit("unknown mock cluster")
+deployed = read(os.path.join(here, "deployed", target, "solver.cfg"))
 if deployed == source:
     print("COCOA_RETURN: CURRENT")
     raise SystemExit(0)
@@ -41,7 +44,8 @@ runs = os.path.join(here, "runs")
 for entry in sorted(os.listdir(runs)) if os.path.isdir(runs) else []:
     try:
         with open(os.path.join(runs, entry, "run.json")) as fh:
-            if json.load(fh).get("status") not in TERMINAL:
+            record = json.load(fh)
+            if record.get("target_cluster") == target and record.get("status") not in TERMINAL:
                 active.append(entry)
     except (FileNotFoundError, json.JSONDecodeError):
         continue

@@ -20,7 +20,14 @@ describe('a dispatched run seen through its campaign', () => {
     send({
       kind: 'campaign-run-upserted',
       run: campaign_run('7', 'nightly', [
-        { index: 0, job_id: 'solver', parameters: '', run_id: '8', attempts: [] }
+        {
+          index: 0,
+          job_id: 'solver',
+          target_cluster: 'local',
+          parameters: '',
+          run_id: '8',
+          attempts: []
+        }
       ])
     })
     send({ kind: 'job-run-upserted', run: job_run('8', 'solver') })
@@ -60,8 +67,22 @@ describe('a dispatched run seen through its campaign', () => {
     send({
       kind: 'campaign-run-upserted',
       run: campaign_run('7', 'nightly', [
-        { index: 0, job_id: 'solver', parameters: '', run_id: '8', attempts: [] },
-        { index: 1, job_id: 'mesher', parameters: '', run_id: '9', attempts: ['8'] }
+        {
+          index: 0,
+          job_id: 'solver',
+          target_cluster: 'local',
+          parameters: '',
+          run_id: '8',
+          attempts: []
+        },
+        {
+          index: 1,
+          job_id: 'mesher',
+          target_cluster: 'local',
+          parameters: '',
+          run_id: '9',
+          attempts: ['8']
+        }
       ])
     })
     expect(call_of('nightly', '7', 'solver', '8')?.index).toBe(0)
