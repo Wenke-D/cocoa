@@ -44,6 +44,5 @@ package:
 package::dir:
     npm --prefix "{{electron}}" run package:dir
 
-# Linux only. The installer writes to the current user's home directory.
-install: package
-    python3 "{{electron}}/scripts/install.py"
+install:
+    python3 "{{electron}}/scripts/install.py" --package

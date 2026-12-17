@@ -27,14 +27,19 @@ preview it on the working tree, or put its absolute path after `--profile dev`.
 If the installed cocoa has the same folder open, start, cancel and delete from
 one of the two only: both act on it.
 
-From the repository root, `alors install` packages and then puts the build
-where the desktop can find it, for this user and without root: the AppImage as
-`~/.local/bin/cocoa`, every icon size into `~/.local/share/icons/hicolor/`, and
-a `.desktop` whose `StartupWMClass` matches what the window reports. That match
-is what lets a desktop environment resolve the icon through the theme and draw
-it at the size it wants; without it the fallback is `_NET_WM_ICON`, which
-carries one size and is scaled by whatever is drawing it. The task runs
-`cocoa-electron/scripts/install.py`, whose docstring says how to undo it.
+From the repository root, run `alors install` to build and install cocoa.
+The task runs `cocoa-electron/scripts/install.py --package`. Omit `--package`
+when running the script directly to install an existing build.
+
+On macOS, the task builds only the unpacked app for this Mac (Apple silicon
+or Intel). It installs to `/Applications/cocoa.app`, so you need write access
+to `/Applications`. Updates replace the entire bundle without keeping a backup.
+If cocoa was open, quit and reopen it to use the new build.
+
+On Linux, the task installs the AppImage as `~/.local/bin/cocoa`, every icon
+size into `~/.local/share/icons/hicolor/`, and a `.desktop` file for the current
+user. Its `StartupWMClass` matches the window so the desktop can choose the
+right icon size from the theme. The installer docstring covers removal.
 
 `npm run gate` is the one command that has to pass. It runs cheapest-failure
 first.
@@ -63,6 +68,7 @@ alors drive cancel          # build, then drive a scenario
 alors drive agent           # build the MCP binary and workbench, then drive the agent scenario
 alors drive empty-states    # allow time to see the startup screen
 alors package dir           # build an unpacked desktop app
+alors install               # build and install the desktop app on macOS or Linux
 alors mcp build             # build the MCP server
 alors mcp                   # check Rust formatting, lint and run the tests
 ```

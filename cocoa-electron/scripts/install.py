@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Put the packaged AppImage where this Linux desktop can find it, for this user only.
+"""Install the packaged cocoa desktop app on macOS or Linux.
 
-No root, nothing outside $HOME.
+On macOS, replace /Applications/cocoa.app. To uninstall, move it to the Trash.
+
+On Linux, install the AppImage for this user only, entirely under $HOME.
 
 The point is the icon. GNOME does not ask a window what icon it has if it
 can match the window's WM_CLASS to an installed .desktop; it then resolves
@@ -14,16 +16,20 @@ So: the AppImage onto PATH, every size into the theme, and the .desktop
 whose StartupWMClass matches what the window reports (see the executableName
 and productName notes in electron-builder.yml).
 
-To undo it:
+To undo the Linux installation:
     rm ~/.local/bin/cocoa ~/.local/share/applications/cocoa.desktop
     rm ~/.local/share/icons/hicolor/*/apps/cocoa.png
 """
 
 import argparse
+import ctypes
+import os
 from pathlib import Path
+import plistlib
 import shutil
 import subprocess
 import sys
+import tempfile
 
 APP_DIR = Path(__file__).resolve().parent.parent
 RELEASE_DIR = APP_DIR / "release.noindex"
@@ -44,6 +50,50 @@ Terminal=false
 Categories=Development;
 StartupWMClass=cocoa
 """
+
+
+def install_mac(package):
+    # Query the hardware even when Python or Node is running under Rosetta.
+    arm64 = subprocess.check_output(["sysctl", "-in", "hw.optional.arm64"]).strip() == b"1"
+    if package:
+        arch = "--arm64" if arm64 else "--x64"
+        subprocess.run(["npm", "run", "package:dir", "--", arch], cwd=APP_DIR, check=True)
+    source = RELEASE_DIR / ("mac-arm64" if arm64 else "mac") / "cocoa.app"
+    target = Path("/Applications/cocoa.app")
+    replace_mac_app(source, target)
+    print(f"installed {target}")
+
+
+def check_mac_app(bundle):
+    with (bundle / "Contents/Info.plist").open("rb") as info:
+        if plistlib.load(info).get("CFBundleIdentifier") != "dev.cocoa.electron":
+            sys.exit(f"unexpected application at {bundle}")
+
+
+def replace_mac_app(source, target):
+    # Copy on the destination volume so a failed copy leaves the app intact.
+    # Swap whole bundles atomically, then discard the old one with the temp dir.
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix=".cocoa-") as temp:
+        staged = Path(temp) / target.name
+        subprocess.run(["ditto", source, staged], check=True)
+        check_mac_app(staged)
+        contents = staged / "Contents"
+        if not os.access(contents / "MacOS/cocoa", os.X_OK) or not (
+            contents / "Resources/app.asar"
+        ).is_file():
+            sys.exit(f"incomplete application at {source}")
+        if target.is_symlink():
+            sys.exit(f"refusing to replace symlink {target}")
+        if not target.exists():
+            staged.rename(target)
+            return
+        check_mac_app(target)
+        rename = ctypes.CDLL(None, use_errno=True).renamex_np
+        rename.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
+        RENAME_SWAP = 0x00000002  # macOS <sys/stdio.h>
+        if rename(os.fsencode(staged), os.fsencode(target), RENAME_SWAP) != 0:
+            error = ctypes.get_errno()
+            raise OSError(error, os.strerror(error), target)
 
 
 def install_binary():
@@ -80,8 +130,9 @@ def refresh_caches():
             pass
 
 
-def main():
-    argparse.ArgumentParser(description=__doc__.splitlines()[0]).parse_args()
+def install_linux(package):
+    if package:
+        subprocess.run(["npm", "run", "package"], cwd=APP_DIR, check=True)
     install_binary()
     install_icons()
     install_desktop_entry()
@@ -89,5 +140,20 @@ def main():
     print(f"installed {BIN} — run it as 'cocoa', or find it in Activities")
 
 
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--package", action="store_true", help="build before installing")
+    args = parser.parse_args()
+    if sys.platform == "darwin":
+        install_mac(args.package)
+    elif sys.platform == "linux":
+        install_linux(args.package)
+    else:
+        sys.exit(f"installation is not supported on {sys.platform}")
+
+
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, plistlib.InvalidFileException, subprocess.CalledProcessError) as error:
+        sys.exit(f"installation failed: {error}")
