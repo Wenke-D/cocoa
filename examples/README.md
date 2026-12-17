@@ -19,8 +19,8 @@ env -u ELECTRON_RUN_AS_NODE npm run dev
 1. Click **Open Folder** and choose the repository's `examples/` folder.
 2. Select **solver-gpu** and click **Launch**. Choose `local` as the target
    cluster, enter `64` for `nodes` and `0` for `gpu`, then click **Launch**.
-3. After about 30 seconds, the run should show **Succeeded**. Check the
-   verdict on the run page and click **Open** for the full HTML report.
+3. When the run shows **Succeeded**, check the verdict on the run page
+   and click **Open** for the full HTML report.
 
 **Succeeded** tells you that the run finished and produced a report.
 **PASS** means the mock solver met the convergence criterion. Its residual
@@ -68,9 +68,10 @@ choose **Refill**. Change `nodes` and launch a new run.
 
 The mock scheduler assigns IDs of the form `slurm-<run id>`. The poll
 script reads the run record and uses elapsed time to simulate progress.
-For `solver-gpu`, the run starts in `PENDING`, changes to `RUNNING` after
-15 seconds and reaches `COMPLETED` after 30 seconds. If you cancel a run,
-the next poll confirms the change from `CANCELLING` to `CANCELLED`.
+For `solver-gpu`, the scheduler reports `PENDING` for the first 3 seconds,
+then `RUNNING` until 15 seconds and `COMPLETED` thereafter. Polling can
+skip a short state. If you cancel a run, the next poll confirms the change
+from `CANCELLING` to `CANCELLED`.
 
 On the first launch of `solver-gpu` on each target, deployment takes about
 two seconds. Later launches compare `solver.cfg` with
