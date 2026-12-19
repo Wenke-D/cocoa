@@ -10,6 +10,7 @@
 <script lang="ts">
   import { format_label } from '../format'
   import type { ReportResult } from '@shared/protocol'
+  import { campaign_run, job_run } from '@shared/world'
   import type { ReportFormat } from '@shared/world'
   import type { Crumb } from '../route'
   import { notify } from '../notice'
@@ -30,6 +31,14 @@
   const entity = $derived(entity_of(entity_id))
   /** The folder the file is in, which for a dispatched run is the job's. */
   const owner_id = $derived(report_owner_id(context))
+
+  /** Whether a new report is on its way: the file on disk is the one being replaced. */
+  const generating = $derived(
+    (context.kind === 'campaign_run'
+      ? campaign_run(app.world, owner_id, run_id)
+      : job_run(app.world, owner_id, run_id)
+    )?.report === 'Generating'
+  )
 
   /**
    * The trail a report is read under is the trail of the page it was opened
@@ -81,20 +90,33 @@
   let query = $state('')
   let current = $state(0)
 
-  // Reading is by run, and a run's report does not change under the viewer:
-  // it is read once, when the address is opened.
+  /** How many reads were asked for: the answer to an earlier one is dropped. */
+  let reads = 0
+
+  // Reading is by run: when the address is opened, and again whenever a
+  // report on its way lands, since a regenerate replaces the file under the
+  // viewer (convention §7.3.2). Until it lands the report already read stays
+  // shown, and the file is left alone while its script may be writing it.
   $effect(() => {
     const target = { entity_id: owner_id, run_id, format }
-    loading = true
+    if (generating && reads > 0) {
+      return
+    }
+    reads += 1
+    const mine = reads
     void window.cocoa
       .report(target)
       .catch((cause: unknown): ReportResult => ({ ok: false, message: (cause as Error).message }))
       .then((result) => {
+        if (mine !== reads) {
+          return
+        }
         loading = false
         if (result.ok) {
           text = result.text
           error = null
         } else {
+          text = ''
           error = result.message
         }
       })

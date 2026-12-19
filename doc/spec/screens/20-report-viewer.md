@@ -18,6 +18,11 @@ The report's text is not part of the world (§10.5). The viewer asks for it by
 run, and the read happens then, so a file deleted or broken since the last tick
 raises its error at the moment the user asks to see it.
 
+A report can be regenerated while the viewer shows it (convention §7.3.2,
+§8.3). While the run's report is `Generating` (§10.5), the viewer keeps the
+report it has read. When the new report lands, the viewer reads the file again
+and shows the new one in its place; if that read fails, it shows the error.
+
 The viewer opens in the full main-content area.
 
 ## 20.1 Header

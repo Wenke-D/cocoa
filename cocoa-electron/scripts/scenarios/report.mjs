@@ -90,6 +90,28 @@ export async function run({ page, shot, log, wait_text, library }) {
     }))
   )
 
+  // A report regenerated while the viewer shows it is read again when it
+  // lands (§20). The mock's status history has grown by then, and its table
+  // with it. Asked the way the agent's route does: the viewer has no button.
+  const history = framed.locator('table').last().locator('tbody tr')
+  const before = await history.count()
+  const asked = await page.evaluate(async () => {
+    const { world } = await window.cocoa.bootstrap()
+    const job = world.entities.find((entity) => entity.name === 'solver-gpu')
+    return window.cocoa.rerun_report({ entity_id: job.id, run_id: '0' })
+  })
+  if (!asked.ok) {
+    throw new Error(`the regenerate was refused: ${asked.message}`)
+  }
+  for (let waited = 0; (await history.count()) <= before; waited += 200) {
+    if (waited >= 20_000) {
+      throw new Error('the viewer still shows the report from before the regenerate')
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+  log('regenerated under the viewer: history rows', before, '->', await history.count())
+  await shot('report-html-regenerated')
+
   // The source is one click away, for search and copy (§20.2).
   await page.getByRole('button', { name: 'Source' }).click()
   await page.locator('pre.body').waitFor({ timeout: 5_000 })
