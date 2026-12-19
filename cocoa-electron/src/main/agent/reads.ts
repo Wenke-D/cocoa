@@ -165,6 +165,11 @@ export function campaign_detail(world: World, name: string): AgentResponse {
         report_running: run.report === 'Generating',
         report_locked: run.report_locked,
         mail: mail_of(run.mail),
+        historical_runs: run.plan.historical_runs.map(({ job, run_id, problem }) => ({
+          job,
+          run_id,
+          problem
+        })),
         calls: run.plan.steps.map((step) => ({
           call: step.index,
           job: name_of(step.job_id),

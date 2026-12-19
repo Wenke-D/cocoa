@@ -10,7 +10,7 @@
   import { tone_color, tone_of } from '../tone'
   import { campaign_run, job_run } from '@shared/world'
   import type { Crumb } from '../route'
-  import { lock_report, open_attachments, save_report, visualize } from '../commands'
+  import { rerun_report, lock_report, open_attachments, save_report, visualize } from '../commands'
   import { navigate } from '../navigation'
   import { request_cancel, request_delete } from '../overlays.svelte'
   import { campaign_choices } from '../regenerate'
@@ -93,7 +93,16 @@
 
   <RunHeader kind="Campaign run" id={run.id} status={run.status} health={run.query_health}>
     {#snippet meta()}
-      <span class="progress">{finished} / {run.plan.steps.length} finished</span>
+      {#if run.plan.steps.length > 0}
+        <span class="progress">{finished} / {run.plan.steps.length} finished</span>
+      {/if}
+      {#if run.plan.historical_runs.length > 0}
+        <span class="progress"
+          >{run.plan.historical_runs.length} historical {run.plan.historical_runs.length === 1
+            ? 'run'
+            : 'runs'}</span
+        >
+      {/if}
     {/snippet}
     {#snippet actions()}
       {#if is_cancellable(run.status)}
@@ -176,6 +185,9 @@
               }
             : null}
           choices={campaign_choices(app.world, run)}
+          rerun={run.plan.steps.length === 0 && run.report_rerunnable
+            ? () => rerun_report({ entity_id: campaign_id, run_id: run.id })
+            : null}
           regenerating_members={run.members_regenerating}
         />
       </dd>
@@ -191,87 +203,146 @@
     {/if}
   </dl>
 
-  <h2 class="section-title">
-    Dispatched calls <span class="tally">{run.plan.steps.length}</span>
-  </h2>
-  <!-- The plan at a glance: one segment per call, in its status's colour,
+  {#if segments.length > 0 || run.plan.historical_runs.length === 0}
+    <h2 class="section-title">
+      Dispatched calls <span class="tally">{run.plan.steps.length}</span>
+    </h2>
+    <!-- The plan at a glance: one segment per call, in its status's colour,
        so a fan-out half-finished or one call failed is seen before a row is
        read. The table below says the same thing in words. -->
-  {#if segments.length > 0}
-    <div class="segments" role="img" aria-label="{finished} of {segments.length} calls finished">
-      {#each segments as segment (segment.index)}
-        <span
-          class="segment"
-          style="background: {segment.color}"
-          title="Call {segment.index}: {segment.label}"
-        ></span>
-      {/each}
-    </div>
-  {/if}
-  <div class="panel">
-    <table class="runs">
-      <!-- Parameters last, and the remainder: it is the column whose content has
+    {#if segments.length > 0}
+      <div class="segments" role="img" aria-label="{finished} of {segments.length} calls finished">
+        {#each segments as segment (segment.index)}
+          <span
+            class="segment"
+            style="background: {segment.color}"
+            title="Call {segment.index}: {segment.label}"
+          ></span>
+        {/each}
+      </div>
+    {/if}
+    <div class="panel">
+      <table class="runs">
+        <!-- Parameters last, and the remainder: it is the column whose content has
            no bound — a sweep is what varies it — so it gets the leftover width,
            and the leftover width belongs to the last column (§22.2). -->
-      <colgroup>
-        <col style="width: 68px" />
-        <col style="width: 180px" />
-        <col style="width: 110px" />
-        <col style="width: 124px" />
-        <col />
-      </colgroup>
-      <thead>
-        <tr
-          ><th class="num">#</th><th>Job</th><th>Target</th><th>Status</th><th class="over-params"
-            >Arguments</th
-          ></tr
-        >
-      </thead>
-      <tbody>
-        {#each run.plan.steps as step (step.index)}
-          {@const child = job_run(app.world, step.job_id, step.run_id)}
-          {@const job_name = entity_name(entity_of(step.job_id))}
-          <!-- The campaign's context, not the job's: same run, other address
-               (§2.3.1), and the Explorer stays on the campaign (§19). -->
-          <CallRow
-            {campaign_id}
-            campaign_run_id={run.id}
-            {step}
-            run={child}
-            report_locked={run.report_locked}
+        <colgroup>
+          <col style="width: 68px" />
+          <col style="width: 180px" />
+          <col style="width: 110px" />
+          <col style="width: 124px" />
+          <col />
+        </colgroup>
+        <thead>
+          <tr
+            ><th class="num">#</th><th>Job</th><th>Target</th><th>Status</th><th class="over-params"
+              >Arguments</th
+            ></tr
           >
-            <td class="num">{step.index}</td>
-            <td title={job_name}>
-              {job_name}
-              {#if step.attempts.length > 0}
-                <!-- Run again in its place (convention §8.5): the row is the
+        </thead>
+        <tbody>
+          {#each run.plan.steps as step (step.index)}
+            {@const child = job_run(app.world, step.job_id, step.run_id)}
+            {@const job_name = entity_name(entity_of(step.job_id))}
+            <!-- The campaign's context, not the job's: same run, other address
+               (§2.3.1), and the Explorer stays on the campaign (§19). -->
+            <CallRow
+              {campaign_id}
+              campaign_run_id={run.id}
+              {step}
+              run={child}
+              report_locked={run.report_locked}
+            >
+              <td class="num">{step.index}</td>
+              <td title={job_name}>
+                {job_name}
+                {#if step.attempts.length > 0}
+                  <!-- Run again in its place (convention §8.5): the row is the
                      current run, the earlier ones are on its page. -->
-                <span class="attempt" title="Earlier runs: {step.attempts.join(', ')}"
-                  >attempt {step.attempts.length + 1}</span
+                  <span class="attempt" title="Earlier runs: {step.attempts.join(', ')}"
+                    >attempt {step.attempts.length + 1}</span
+                  >
+                {/if}
+              </td>
+              <td class="mono" title={step.target_cluster ?? undefined}
+                >{step.target_cluster ?? 'not recorded'}</td
+              >
+              <td>
+                {#if child !== undefined}
+                  <StatusPill status={child.status} health={child.query_health} />
+                {:else}
+                  <span class="missing">not listed</span>
+                {/if}
+              </td>
+              <td title={step.parameters}>
+                {#if step.parameters !== ''}<span class="mono params">{step.parameters}</span>{/if}
+              </td>
+            </CallRow>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  {/if}
+
+  {#if run.plan.historical_runs.length > 0}
+    <h2 class="section-title">
+      Historical Runs <span class="tally">{run.plan.historical_runs.length}</span>
+    </h2>
+    <div class="panel">
+      <table class="runs" aria-label="Historical Runs">
+        <colgroup>
+          <col style="width: 68px" />
+          <col style="width: 180px" />
+          <col style="width: 110px" />
+          <col style="width: 190px" />
+          <col />
+        </colgroup>
+        <thead>
+          <tr
+            ><th class="num">Run</th><th>Job</th><th>Target</th><th>Started at</th><th
+              class="over-params">Arguments</th
+            ></tr
+          >
+        </thead>
+        <tbody>
+          {#each run.plan.historical_runs as input, index (index)}
+            {@const source =
+              input.job_id === null ? undefined : job_run(app.world, input.job_id, input.run_id)}
+            <tr
+              class:unavailable={source === undefined}
+              onclick={source === undefined
+                ? undefined
+                : () => navigate({ page: 'job_run', job_id: source.job_id, run_id: source.id })}
+            >
+              <td class="num">{input.run_id}</td>
+              <td title={input.job}>{input.job}</td>
+              {#if input.problem !== null || source === undefined}
+                <td colspan="3" class="error" title={input.problem ?? undefined}
+                  >{input.problem ?? 'Run unavailable'}</td
+                >
+              {:else}
+                <td class="mono" title={source.target_cluster ?? undefined}
+                  >{source.target_cluster ?? 'not recorded'}</td
+                >
+                <td title={source.started_at}>{format_started_at(source.started_at)}</td>
+                <td title={source.parameters}
+                  >{#if source.parameters !== ''}<span class="mono params">{source.parameters}</span
+                    >{/if}</td
                 >
               {/if}
-            </td>
-            <td class="mono" title={step.target_cluster ?? undefined}
-              >{step.target_cluster ?? 'not recorded'}</td
-            >
-            <td>
-              {#if child !== undefined}
-                <StatusPill status={child.status} health={child.query_health} />
-              {:else}
-                <span class="missing">not listed</span>
-              {/if}
-            </td>
-            <td title={step.parameters}>
-              {#if step.parameters !== ''}<span class="mono params">{step.parameters}</span>{/if}
-            </td>
-          </CallRow>
-        {/each}
-      </tbody>
-    </table>
-  </div>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  {/if}
 {/if}
 
 <style>
+  table.runs tbody tr.unavailable {
+    cursor: default;
+  }
+
   .progress {
     color: var(--description);
     font-variant-numeric: tabular-nums;

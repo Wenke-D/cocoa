@@ -131,3 +131,15 @@ monospace selectable block.
 This is the string the user typed. Each dispatched run has its own derived
 parameter string, shown per row in the table and in full on its detail page. Do
 not conflate the two.
+
+## 18.5 Historical Runs
+
+When the plan includes historical runs, show the count in the header and
+list them separately below the dispatched calls, in plan order. Show run
+ID, job, recorded target, start time and arguments. Clicking a row opens
+the original job run. Show the reason for an unavailable result and never
+link to a run that reused the ID.
+
+Only dispatched calls contribute to the progress count and bar. With
+only historical runs, omit the dispatch table and progress. Offer the
+campaign's own regeneration when eligible.

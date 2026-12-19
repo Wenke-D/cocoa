@@ -520,6 +520,37 @@ cocoa derives the campaign status from the current member runs and the
 campaign report (§9.1). Cancelling the campaign requests cancellation
 of eligible members.
 
+### Include historical runs
+
+Suppose the 256-node measurement is already available as run 42. The plan
+can reuse it and launch only the 512-node measurement.
+
+```
+COCOA_RETURN: {"historical_run": {"job": "fine-mesh-solver-timing", "run_id": 42}}
+COCOA_RETURN: {"job": "fine-mesh-solver-timing", "target_cluster": "alpha", "params": {"nodes": "512"}}
+```
+
+Use a job name from the same workspace and an integer run ID. The run must
+have succeeded and its report must still exist. A member of another
+campaign is eligible. A plan with only historical runs goes straight to
+aggregation. A plan with no entries is invalid.
+
+The report script reads the two groups from the same file. Each group
+preserves the order in which the plan listed its runs.
+
+```python
+with open(args.members) as file:
+    inputs = json.load(file)
+current = inputs["members"]
+historical = inputs.get("historical_runs", [])
+for run in current + historical:
+    print(run["params"]["nodes"], run["report"])
+```
+
+Both groups expose the same fields. Read historical outputs in place.
+Regenerating the campaign uses the files then available from each source.
+Lock a source report if it must remain unchanged (§7.3.3).
+
 ### Campaign `report`
 
 ```text

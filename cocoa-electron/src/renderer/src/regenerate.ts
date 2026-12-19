@@ -50,7 +50,7 @@ export function job_choices(run: JobRun): RegenerateChoice[] | null {
  * postprocess before that. `null` while nothing can be regenerated.
  */
 export function campaign_choices(world: World, run: CampaignRun): RegenerateChoice[] | null {
-  if (!run.members_rerunnable && !run.report_rerunnable) {
+  if (run.plan.steps.length === 0 || (!run.members_rerunnable && !run.report_rerunnable)) {
     return null
   }
   const members = run.plan.steps
@@ -67,7 +67,10 @@ export function campaign_choices(world: World, run: CampaignRun): RegenerateChoi
   const choices: RegenerateChoice[] = [
     {
       label: 'Campaign only',
-      line: "Re-run the campaign's report on the members' reports as they are",
+      line:
+        run.plan.historical_runs.length > 0
+          ? 'Read the current member and historical reports again'
+          : "Re-run the campaign's report on the members' reports as they are",
       blocked: run.report_rerunnable
         ? null
         : "No campaign report until every member succeeds; regenerate the members' reports first",

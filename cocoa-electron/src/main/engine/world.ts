@@ -27,6 +27,7 @@ import {
   members_progress,
   members_report_rerunnable
 } from './campaign/report'
+import { historical_input } from './campaign/historical'
 import { lacks_data, regenerable, report_in_flight } from './job/report'
 import { all_params, ended_at, running_at, started_at } from './record'
 import type { CampaignRecord, RunRecord } from './record'
@@ -255,6 +256,11 @@ function campaign_run_of(
   now_iso: string
 ): CampaignRun {
   const campaign = engine.campaign(campaign_path)
+  const historical_runs = (record.historical_runs ?? []).map((run) => {
+    const { job_path, problem } = historical_input(engine, run)
+    return { job: run.job, job_id: job_path, run_id: String(run.run_id), problem }
+  })
+  const inputs_ready = historical_runs.every((run) => run.problem === null)
   // Waiting on its members' reports, the campaign is reporting from the
   // asking on (§8.3), though its members alone would say it is running.
   const regenerating = members_progress(engine, campaign, record)
@@ -277,6 +283,7 @@ function campaign_run_of(
     parameters: format_params(record.params),
     params: record.params,
     plan: {
+      historical_runs,
       steps: record.members.map((member, index) => {
         const job = engine.find_job_by_name(member.job)
         const member_record = job?.runs.find(member.run_id) ?? null
@@ -296,14 +303,14 @@ function campaign_run_of(
     // `REPORTING` is the campaign's report in flight, a regenerate's
     // included: the file still on disk is the one being replaced.
     report: status === 'Reporting' ? 'Generating' : report_state_of(campaign_path, record.run_id),
-    report_rerunnable: campaign_report_rerunnable(engine, record),
-    members_rerunnable: members_report_rerunnable(engine, campaign, record),
+    report_rerunnable: inputs_ready && campaign_report_rerunnable(engine, record),
+    members_rerunnable: inputs_ready && members_report_rerunnable(engine, campaign, record),
     members_regenerating: regenerating,
     report_locked: record.report_locked === true,
     attachments: status === 'Reporting' ? 0 : attachment_count(campaign_path, record.run_id),
     visualizable: visualizable(campaign, record.run_id),
     mail: mail_of(engine, campaign, record.run_id),
-    error: null
+    error: record.report?.error ?? null
   }
 }
 
@@ -313,6 +320,10 @@ function campaign_run_of(
  * stays put when a call is replaced.
  */
 function campaign_running_at(engine: Engine, record: CampaignRecord): string | null {
+  // A plan consisting entirely of historical runs begins aggregation immediately.
+  if (record.planned === 0 && record.historical_runs?.length) {
+    return record.started_at
+  }
   const begins = [...engine.resolve_members(record), ...engine.resolve_attempts(record)]
     .map((member) => (member.record === null ? null : running_at(member.record)))
     .filter((at): at is string => at !== null)

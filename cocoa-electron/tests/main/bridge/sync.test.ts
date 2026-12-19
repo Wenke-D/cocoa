@@ -61,7 +61,7 @@ function campaign_run(id: string, extra: Partial<CampaignRun> = {}): CampaignRun
     ended_at: null,
     parameters: '--mesh fine',
     params: { mesh: 'fine' },
-    plan: { steps: [] },
+    plan: { steps: [], historical_runs: [] },
     status: 'Running',
     query_health: 'Healthy',
     last_successful_query: '2026-08-19T10:00:03.000+02:00',
@@ -182,6 +182,7 @@ describe('diff_worlds', () => {
     const before = world_of({ campaign_runs: campaign_runs(campaign_run('1')) })
     const replanned = campaign_run('1', {
       plan: {
+        historical_runs: [],
         steps: [
           {
             index: 0,

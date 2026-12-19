@@ -96,7 +96,8 @@ export function help(): AgentResponse {
         method: 'GET',
         path: '/campaigns/{name}',
         answers:
-          'one Campaign and its runs, each with the calls it dispatched, its locations ' +
+          'one Campaign and its runs, each with the calls it dispatched, read-only historical_runs ' +
+          '(job, run_id, problem) used by its report, its locations ' +
           '(run_dir, record, members, report), and whether its report is running ' +
           '(report_running) or locked (report_locked), and its mail as a Job run’s. A call’s ' +
           'target_cluster and run_id identify its current run. attempts lists the earlier runs a person replaced, ' +

@@ -201,13 +201,21 @@ export interface CampaignRun {
   campaign_id: string
   by: Trigger
   started_at: string
-  /** When the first of the campaign's runs began its work; `null` while they
-   * all wait, and when none ever ran. */
+  /** When the first member began its work, or the campaign start for a
+   * historical-only plan. Null while every member is waiting. */
   running_at: string | null
   ended_at: string | null
   parameters: string
   params: Params
-  plan: { steps: CampaignPlanStep[] }
+  plan: {
+    steps: CampaignPlanStep[]
+    historical_runs: {
+      job: string
+      job_id: string | null
+      run_id: string
+      problem: string | null
+    }[]
+  }
   status: RunStatus
   query_health: QueryHealth
   last_successful_query: string

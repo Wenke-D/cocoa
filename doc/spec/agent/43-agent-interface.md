@@ -162,6 +162,11 @@ succeeded.
   campaign's own report. `Member missing` means that cocoa cannot find a
   member's run (convention §9.2).
 
+Each run in `GET /campaigns/{name}` lists `historical_runs` separately
+from dispatched `calls`. Each entry gives the original `job`, string
+`run_id` and a `problem` diagnostic (null while available). The campaign
+reads those results during aggregation and never regenerates them.
+
 **Local files**
 
 `GET /help` describes each route. Detail responses include file paths

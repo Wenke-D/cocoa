@@ -40,11 +40,18 @@
       title: `Delete campaign run ${run.id} for good?`,
       subject: entity_name(entity_of(target.campaign_id)),
       lines: [
-        `This campaign run and the ${run.plan.steps.reduce(
-          (total, step) => total + 1 + step.attempts.length,
-          0
-        )} runs it dispatched disappear`,
-        'from their histories forever, reports included.',
+        ...(run.plan.steps.length === 0
+          ? ['This campaign run and its report disappear from history.']
+          : [
+              `This campaign run and the ${run.plan.steps.reduce(
+                (total, step) => total + 1 + step.attempts.length,
+                0
+              )} runs it dispatched disappear`,
+              'from their histories forever, reports included.'
+            ]),
+        ...(run.plan.historical_runs.length > 0
+          ? ['Historical runs stay in their original jobs.']
+          : []),
         'This cannot be undone.'
       ]
     }

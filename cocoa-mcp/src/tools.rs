@@ -48,7 +48,7 @@ pub(crate) fn tools() -> Value {
         },
         {
             "name": "cocoa_campaign",
-            "description": "One Campaign and its runs, each with the calls it dispatched and its file locations. A Campaign run's `status` is derived from its members: once all have ended it names the first step, in a run's order of steps, that failed in any of them (`Failed` only when a member's execution failed), else Cancelled, else its own report's step. `Member missing` means a member's run cannot be found. Read each call's own status with cocoa_job.",
+            "description": "One Campaign and its runs, each with its dispatched calls, read-only `historical_runs` used for aggregation and its file locations. A Campaign run's `status` is derived from its members: once all have ended it names the first step, in a run's order of steps, that failed in any of them (`Failed` only when a member's execution failed), else Cancelled, else its own report's step. `Member missing` means a member's run cannot be found. Read each call's own status with cocoa_job.",
             "inputSchema": by_name,
         },
         {

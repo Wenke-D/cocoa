@@ -7,7 +7,7 @@
 import { cancel_campaign } from './campaign/cancel'
 import type { MemberCancel } from './campaign/cancel'
 import { plan_campaign } from './campaign/plan'
-import type { PlanInstance } from './campaign/plan'
+import type { CampaignPlan } from './campaign/plan'
 import { AwaitingMembers } from './campaign/awaiting'
 import { campaign_report, request_campaign_report, request_members_report } from './campaign/report'
 import { replace_member } from './campaign/replace'
@@ -176,7 +176,7 @@ export class Engine extends Memory {
   // Campaign operations
   // ------------------------------------------------------------------
 
-  async plan_campaign(folder: string, params: Record<string, unknown>): Promise<PlanInstance[]> {
+  async plan_campaign(folder: string, params: Record<string, unknown>): Promise<CampaignPlan> {
     return plan_campaign(this, this.campaign(folder), params)
   }
 

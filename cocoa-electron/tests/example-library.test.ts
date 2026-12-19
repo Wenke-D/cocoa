@@ -73,8 +73,9 @@ describe('bundled example library', () => {
 
     // The campaign plans three instances and dispatches them all at once.
     const plan = await cocoa.plan_campaign(campaign, { sweep: 'nightly' })
-    expect(plan).toHaveLength(3)
-    expect(plan.map((instance) => instance.job_name)).toEqual([
+    expect(plan.calls).toHaveLength(3)
+    expect(plan.historical_runs).toEqual([])
+    expect(plan.calls.map((instance) => instance.job_name)).toEqual([
       'solver-gpu',
       'solver-gpu',
       'flaky-solver'

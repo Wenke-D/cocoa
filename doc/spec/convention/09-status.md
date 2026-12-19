@@ -149,7 +149,8 @@ One display differs from this derivation. While a campaign waits for its
 members in a regeneration that starts with the members, the workbench and
 the socket display `Reporting` (§8.3).
 
-A campaign run's work began when the first of its runs began its work (§9).
+A campaign with only historical runs begins aggregation at its start time.
+For other campaigns, work begins when the first member begins its work (§9).
 The earlier attempts of a call that was run again (§8.5) count as its runs.
 Its wait and its duration follow from that moment as a job run's do, to the
 campaign's end (§8.2).

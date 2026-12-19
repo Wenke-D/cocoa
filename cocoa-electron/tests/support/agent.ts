@@ -108,6 +108,7 @@ export function world(): World {
         parameters: '--sweep full',
         params: { sweep: 'full' },
         plan: {
+          historical_runs: [{ job: 'solver-gpu', job_id: FOLDER, run_id: '1', problem: null }],
           steps: [
             {
               index: 0,

@@ -8,6 +8,8 @@ import type { Params } from '@shared/params'
 import { argv_of } from '@shared/params'
 import { param_problems, validate_params } from '../params'
 import { target_problem } from '../target'
+import { started_at, type HistoricalRun } from '../record'
+import { historical_input } from './historical'
 import type { Campaign } from './campaign'
 
 export interface PlanInstance {
@@ -18,7 +20,12 @@ export interface PlanInstance {
   launch: Params
 }
 
-interface PlanLine {
+export interface CampaignPlan {
+  calls: PlanInstance[]
+  historical_runs: HistoricalRun[]
+}
+
+interface PlanCall {
   job: string
   target_cluster: unknown
   /** As the plan wrote them: JSON values, checked against the job's manifest below. */
@@ -30,7 +37,7 @@ export async function plan_campaign(
   engine: Engine,
   campaign: Campaign,
   params_given: Record<string, unknown>
-): Promise<PlanInstance[]> {
+): Promise<CampaignPlan> {
   const manifest = campaign.usable_manifest()
   const params = validate_params(manifest.plan_params, params_given, 'plan')
 
@@ -55,21 +62,33 @@ export async function plan_campaign(
 
   const lines = invoke.cocoa_return_lines(invocation.stdout)
   if (lines.length === 0) {
-    throw EngineError.validation('plan produced no instances; a campaign start needs at least one')
+    throw EngineError.validation('plan must produce at least one call or historical run')
   }
 
   // Every call is checked, not just up to the first bad one (§8.1).
   const instances: PlanInstance[] = []
+  const historical_runs: HistoricalRun[] = []
   const problems: string[] = []
+  let call = 0
   for (const [index, line] of lines.entries()) {
-    const call = index + 1
+    const line_number = index + 1
     let planned: PlanLine
     try {
       planned = parse_plan_line(line)
     } catch (cause) {
-      problems.push(`call ${call}: ${(cause as Error).message}`)
+      problems.push(`line ${line_number}: ${(cause as Error).message}`)
       continue
     }
+    if ('run_id' in planned) {
+      const resolved = historical_input(engine, planned)
+      if (resolved.problem !== null) {
+        problems.push(`line ${line_number}: ${resolved.problem}`)
+      } else {
+        historical_runs.push({ ...planned, started_at: started_at(resolved.record) })
+      }
+      continue
+    }
+    call += 1
     const job = engine.find_job_by_name(planned.job)
     if (job === null) {
       problems.push(`call ${call}: \`${planned.job}\` is not a job in the open folder`)
@@ -110,8 +129,10 @@ export async function plan_campaign(
   if (problems.length > 0) {
     throw EngineError.invalid_plan(lines.length, problems)
   }
-  return instances
+  return { calls: instances, historical_runs }
 }
+
+type PlanLine = PlanCall | Pick<HistoricalRun, 'job' | 'run_id'>
 
 function parse_plan_line(line: string): PlanLine {
   let value: unknown
@@ -124,6 +145,28 @@ function parse_plan_line(line: string): PlanLine {
     throw new Error('must be a JSON object')
   }
   const object = value as Record<string, unknown>
+  if ('historical_run' in object) {
+    const input = object.historical_run
+    if (
+      Object.keys(object).length !== 1 ||
+      typeof input !== 'object' ||
+      input === null ||
+      Array.isArray(input)
+    ) {
+      throw new Error('expected a standalone `historical_run` object with job and run_id')
+    }
+    const { job, run_id } = input as Record<string, unknown>
+    if (
+      Object.keys(input).length !== 2 ||
+      typeof job !== 'string' ||
+      typeof run_id !== 'number' ||
+      !Number.isSafeInteger(run_id) ||
+      run_id < 0
+    ) {
+      throw new Error('historical_run requires only a job name and a non-negative integer run_id')
+    }
+    return { job, run_id }
+  }
   const job = object.job
   if (typeof job !== 'string') {
     throw new Error('missing string field `job`')

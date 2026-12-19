@@ -76,7 +76,7 @@ export function campaign_run(
     ended_at: null,
     parameters: '',
     params: {},
-    plan: { steps },
+    plan: { steps, historical_runs: [] },
     status: 'Running',
     query_health: 'Healthy',
     last_successful_query: '2026-08-19T10:00:03.000+02:00',

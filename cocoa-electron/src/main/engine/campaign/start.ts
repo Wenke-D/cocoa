@@ -11,13 +11,21 @@ import { dispatch, prepare_start } from '../job/start'
 import type { PreparedStart } from '../job/start'
 import { validate_params } from '../params'
 import { now_stamp, sorted } from '../record'
-import type { CampaignMember, CampaignRecord, LaunchFailure, Trigger } from '../record'
+import type {
+  CampaignMember,
+  CampaignRecord,
+  HistoricalRun,
+  LaunchFailure,
+  Trigger
+} from '../record'
 import type { Campaign } from './campaign'
+import { historical_problems } from './historical'
 import { plan_campaign } from './plan'
 
 export interface CampaignStart {
   run_id: number
   members: CampaignMember[]
+  historical_runs: HistoricalRun[]
   launch_failures: LaunchFailure[]
 }
 
@@ -34,7 +42,7 @@ export async function start_campaign(
 ): Promise<CampaignStart> {
   const manifest = campaign.usable_manifest()
   const params = validate_params(manifest.plan_params, params_given, 'plan')
-  const instances = await plan_campaign(engine, campaign, params)
+  const { calls: instances, historical_runs } = await plan_campaign(engine, campaign, params)
 
   // Gates are taken in one order — by folder — so two campaign starts calling
   // the same jobs can never each hold one the other waits on.
@@ -64,6 +72,8 @@ export async function start_campaign(
         }
       }
     }
+    // A source can disappear while the launch checks are running.
+    problems.push(...historical_problems(engine, historical_runs))
     if (problems.length > 0) {
       throw EngineError.validation(
         `the campaign cannot start, nothing was dispatched: ${problems.join('; ')}`
@@ -151,9 +161,10 @@ export async function start_campaign(
     params: sorted(params),
     planned: members.length + launch_failures.length,
     members,
+    ...(historical_runs.length > 0 ? { historical_runs } : {}),
     launch_failures: launch_failures
   }
   campaign.runs.write(record)
 
-  return { run_id: campaign_run_id, members, launch_failures }
+  return { run_id: campaign_run_id, members, historical_runs, launch_failures }
 }

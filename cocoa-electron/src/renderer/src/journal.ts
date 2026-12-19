@@ -104,7 +104,12 @@ export function sentences_of(world: World, event: CocoaEvent, at: string): Journ
       const old = world.campaign_runs[run.campaign_id]?.[run.id]
       if (old === undefined) {
         const calls = run.plan.steps.length
-        const by = `started by ${trigger_label(run.by)}, ${calls} ${calls === 1 ? 'call' : 'calls'}`
+        const historical = run.plan.historical_runs.length
+        const by = [
+          `started by ${trigger_label(run.by)}`,
+          ...(calls || !historical ? [`${calls} ${calls === 1 ? 'call' : 'calls'}`] : []),
+          ...(historical ? [`${historical} historical ${historical === 1 ? 'run' : 'runs'}`] : [])
+        ].join(', ')
         tell(name, run.id, by, 'info', target)
         break
       }

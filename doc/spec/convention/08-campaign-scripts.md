@@ -7,7 +7,7 @@
 ```
 
 The plan script receives the campaign parameters as `--name value` pairs
-(§6) and prints one JSON object per job call.
+(§6) and prints one JSON object per job call or historical run.
 
 ```
 COCOA_RETURN: {"job": "solver-gpu", "target_cluster": "alpha", "params": {"size": "256", "backend": "cuda", "mesh": "256", "profile": "false"}}
@@ -26,8 +26,22 @@ The campaign itself has no target cluster. The plan script runs without
 `COCOA_TARGET_CLUSTER` (§6.2), and the target cluster of each member run
 comes only from its call.
 
-cocoa checks all calls before submission and reports invalid calls together.
-An invalid call, empty plan, non-zero exit or timeout rejects the entire
+**Historical runs**
+
+A plan may include a successful run of any job in the same workspace as
+a read-only report input, including a member of an earlier campaign.
+
+```
+COCOA_RETURN: {"historical_run": {"job": "solver-gpu", "run_id": 42}}
+```
+
+The entry contains only `historical_run`. Its value contains exactly a
+string `job` and a non-negative integer `run_id`. The run must resolve,
+read `SUCCEEDED` and have a report on disk. A plan may interleave calls
+and historical runs or consist entirely of historical runs.
+
+cocoa checks all entries before submission and reports invalid entries together.
+An invalid entry, empty plan, non-zero exit or timeout rejects the entire
 start before cocoa allocates a campaign run ID or dispatches work.
 
 `plan` takes no `--run`. Starting a campaign in the window or over the
@@ -35,6 +49,10 @@ agent interface proceeds from validation to checks and dispatch without a
 separate preview or confirmation.
 
 ## 8.2 Fan-out and the campaign record
+
+Only new calls take a call number, contribute to `planned` and progress,
+and go through checks, deployment and dispatch. With only historical runs,
+the campaign starts at `REPORTING`.
 
 After validating the plan, cocoa checks each distinct pair of job and
 target cluster (§7.5). If all checks pass, cocoa allocates the campaign
@@ -74,6 +92,9 @@ created run 43 and now refers to run 51.
     { "run_id": 42, "job": "solver-gpu" },
     { "run_id": 51, "job": "solver-gpu", "attempts": [43] }
   ],
+  "historical_runs": [
+    { "job": "solver-gpu", "run_id": 37, "started_at": "2026-08-16T08:12:07.000+02:00" }
+  ],
   "launch_failures": [],
   "report": { "attempted": true, "at": "2026-08-17T13:02:40+02:00" }
 }
@@ -94,6 +115,12 @@ of a member's deployment or launch appears on the member's own record (§7.1). T
 lists earlier runs of the same call in chronological order. The current
 run is always identified by `run_id` (§8.5).
 
+The optional `historical_runs` array records each source and its original
+start time. cocoa checks that timestamp when resolving the run because its
+ID may be reused after deletion (§12.1). The source keeps its origin and
+may be included in multiple campaigns. Cancellation, replacement, member
+regeneration and deletion operate only on the campaign’s own runs.
+
 Dispatch continues after an individual call fails. A dispatch failure
 counts as `LAUNCH_FAILED` in the campaign's status once the remaining
 members finish. The campaign then reads `LAUNCH_FAILED`, unless the deploy
@@ -107,7 +134,9 @@ Those members can still be cancelled.
 ```
 
 Before invoking the report script, cocoa writes `members.json` with the
-current run for each call and the paths to its outputs.
+current run for each call and the historical runs. The two arrays use the
+same fields, each in plan order. Either can be empty. Files written before
+historical runs were introduced omit `historical_runs`.
 
 ```json
 {
@@ -127,6 +156,14 @@ current run for each call and the paths to its outputs.
       "report": "/abs/path/to/solver-gpu/report/51.html",
       "attachments": null,
       "data": "/abs/path/to/solver-gpu/runs/51/data" }
+  ],
+  "historical_runs": [
+    { "run_id": 37, "job": "solver-gpu", "target_cluster": "alpha",
+      "params": { "size": "128", "backend": "cuda", "mesh": "128", "profile": "false" },
+      "submission_id": "4982",
+      "report": "/abs/path/to/solver-gpu/report/37.txt",
+      "attachments": null,
+      "data": "/abs/path/to/solver-gpu/runs/37/data" }
   ]
 }
 ```
@@ -148,9 +185,17 @@ data through `data`. cocoa does not copy them.
 All calls must have succeeded. A dispatch failure, a missing member or a
 current member that did not end in `SUCCEEDED` prevents aggregation (§9.1).
 
+Historical outputs stay in the source job. Each aggregation reads the
+current files. If a historical run becomes unavailable, changes identity,
+leaves `SUCCEEDED` or loses its report before aggregation, cocoa records
+`REPORT_FAILED` with the source diagnostic. A completed aggregate retains
+its status if a source later disappears. All regeneration requests require
+available historical inputs. Member regeneration also requires a member.
+
 **Regenerating the campaign report**
 
-The Human selects **Campaign only**. The Agent uses
+The Human selects **Campaign only** or, for a plan with only historical
+runs, **Regenerate**. The Agent uses
 `POST /experiments/{name}/runs/{run_id}/report`. Regeneration requires
 a previous campaign report attempt, all members successful, and an
 unlocked report with no generation pending or in progress.
@@ -238,7 +283,7 @@ the campaign unchanged. An accepted start retains the original campaign
 and call number. cocoa appends the previous run ID to `attempts` and sets
 `run_id` to the replacement ID. The plan and other calls remain unchanged.
 
-Only current runs determine campaign status and appear in `members.json`.
+Only current attempts determine member status and appear in `members` in `members.json`.
 Earlier attempts remain in the job history until campaign deletion (§12.1).
 If the campaign already attempted a report, cocoa resets `report` to
 `{ "attempted": false }` and clears the previous end time. The campaign

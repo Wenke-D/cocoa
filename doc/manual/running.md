@@ -35,6 +35,17 @@ A new job run may appear while cocoa is still deploying files or waiting
 for a submission ID. If deployment would disrupt an active run, the job's
 check can reject the request before cocoa creates a run.
 
+### Historical runs in a campaign
+
+A [campaign plan](authoring.md#include-historical-runs) can include existing
+results. The **Historical Runs** table opens each original job run. Only
+new calls count toward progress. Cancelling or deleting the campaign and
+regenerating its members leave historical runs alone.
+
+If a source disappears, the campaign keeps any report it already generated.
+The table identifies the unavailable input. Regeneration requires all the
+original runs and their reports.
+
 ### Reuse parameters
 
 The history row's context menu offers two actions.

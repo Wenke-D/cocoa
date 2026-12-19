@@ -1,7 +1,7 @@
 # 3. `cocoa.toml` — a campaign
 
 A **campaign** is a fan-out launcher. Its plan turns the campaign's parameters into
-instances of jobs **in the same workspace** (§5.2). A campaign never defines,
+new calls and historical runs of jobs **in the same workspace** (§5.2, §8.1). A campaign never defines,
 contains, or owns jobs.
 
 ```toml

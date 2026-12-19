@@ -14,7 +14,7 @@ export type EngineErrorKind =
 
 export class EngineError extends Error {
   readonly kind: EngineErrorKind
-  /** Set for invalid-plan: one line per bad call. */
+  /** Set for invalid-plan: one line per bad entry. */
   readonly problems: string[]
 
   private constructor(kind: EngineErrorKind, message: string, problems: string[] = []) {
@@ -66,12 +66,12 @@ export class EngineError extends Error {
     )
   }
 
-  static invalid_plan(calls: number, problems: string[]): EngineError {
-    const noun = calls === 1 ? 'call' : 'calls'
+  static invalid_plan(entries: number, problems: string[]): EngineError {
+    const noun = entries === 1 ? 'entry' : 'entries'
     const listing = problems.map((problem) => `  ${problem}`).join('\n')
     return new EngineError(
       'invalid-plan',
-      `${problems.length} of ${calls} plan ${noun} cannot be dispatched:\n\n${listing}`,
+      `${problems.length} of ${entries} plan ${noun} failed validation:\n\n${listing}`,
       problems
     )
   }

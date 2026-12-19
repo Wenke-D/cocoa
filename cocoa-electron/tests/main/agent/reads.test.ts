@@ -128,10 +128,14 @@ describe('reads', () => {
     const { json } = await ask('GET', '/campaigns/nightly')
     const detail = json as unknown as {
       runs: {
+        historical_runs: { job: string; run_id: string; problem: string | null }[]
         calls: { call: number; job: string; run_id: string }[]
         location: { members: string }
       }[]
     }
+    expect(detail.runs[0].historical_runs).toEqual([
+      { job: 'solver-gpu', run_id: '1', problem: null }
+    ])
     expect(detail.runs[0].calls).toEqual([
       {
         call: 0,

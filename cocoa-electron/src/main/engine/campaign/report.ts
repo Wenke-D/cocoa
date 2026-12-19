@@ -17,12 +17,18 @@ import * as invoke from '../invoke'
 import type { Invocation } from '../invoke'
 import { lacks_data, regenerable, request_report } from '../job/report'
 import { all_params, mail_off, now_stamp } from '../record'
-import type { CampaignMembersFile, CampaignRecord, RunRecord } from '../record'
+import type {
+  CampaignMembersFile,
+  CampaignMembersFileMember,
+  CampaignRecord,
+  RunRecord
+} from '../record'
 import { primary_report_path, report_dir, report_on_disk } from '../report_paths'
 import { locked_refusal } from '../report_lock'
 import { is_terminal } from '../status'
 import { write_atomic } from '../write_atomic'
 import type { Campaign } from './campaign'
+import { historical_input, historical_problems } from './historical'
 import { campaign_status } from './status'
 
 /** Why a campaign run has no report of its own: every member must have succeeded (§8.3). */
@@ -60,7 +66,10 @@ export function campaign_report_rerunnable(engine: Engine, record: CampaignRecor
 export function request_campaign_report(engine: Engine, campaign: Campaign, run_id: number): void {
   campaign.usable_manifest()
   const record = campaign.runs.record(run_id)
-  const blockers = blockers_of(engine, record)
+  const blockers = [
+    ...blockers_of(engine, record),
+    ...historical_problems(engine, record.historical_runs)
+  ]
   if (engine.awaiting_members.has(campaign.path, run_id)) {
     throw EngineError.validation(`the report of campaign run ${run_id} is already running`)
   }
@@ -91,6 +100,9 @@ function mark_due(campaign: Campaign, record: CampaignRecord): void {
  * `POSTPROCESS_FAILED` — since any other ending leaves nothing to report.
  */
 function member_blockers(engine: Engine, record: CampaignRecord): string[] {
+  if (record.planned === 0 && record.historical_runs?.length) {
+    return ['this campaign has only historical runs']
+  }
   const reasons: string[] = []
   if (record.launch_failures.length > 0) {
     reasons.push(`${record.launch_failures.length} launch(es) failed`)
@@ -174,7 +186,10 @@ export function request_members_report(
   if (campaign_report_in_flight(engine, campaign, run_id)) {
     throw EngineError.validation(`the report of campaign run ${run_id} is already running`)
   }
-  const blockers = member_blockers(engine, record)
+  const blockers = [
+    ...member_blockers(engine, record),
+    ...historical_problems(engine, record.historical_runs)
+  ]
   if (blockers.length > 0) {
     throw EngineError.validation(`cannot regenerate the members' reports: ${blockers.join(', ')}`)
   }
@@ -264,30 +279,33 @@ export async function campaign_report(
   if (blockers.length > 0) {
     throw EngineError.validation(`no campaign report: ${blockers.join(', ')}`)
   }
-  const resolved = engine.resolve_members(record)
+  const historical_runs: CampaignMembersFileMember[] = []
+  for (const run of record.historical_runs ?? []) {
+    const input = historical_input(engine, run)
+    if (input.problem !== null) {
+      // Settle the attempt so refresh does not keep retrying a lost input.
+      record.report = {
+        attempted: true,
+        at: record.report?.at ?? now_stamp(),
+        error: input.problem
+      }
+      campaign.runs.write(record)
+      throw EngineError.validation(`no campaign report: ${input.problem}`)
+    }
+    historical_runs.push(report_input(run.job, input.job_path, input.record))
+  }
 
   const run_dir = path.join(campaign.path, 'runs', String(run_id))
   const members_file: CampaignMembersFile = {
-    run_id: run_id,
+    run_id,
     campaign: record.campaign,
     params: record.params,
-    members: resolved.map((member) => {
-      const member_record = member.record as RunRecord
-      const job_path = member.job_path as string
-      return {
-        run_id: member.run_id,
-        job: member.job_name,
-        params: all_params(member_record),
-        target_cluster: recorded_target(member_record),
-        submission_id: member_record.submission_id,
-        report: primary_report_path(job_path, member.run_id),
-        attachments:
-          attachment_count(job_path, member.run_id) > 0
-            ? attachment_dir(job_path, member.run_id)
-            : null,
-        data: data_available(job_path, member_record) ? data_dir(job_path, member.run_id) : null
-      }
-    })
+    members: engine
+      .resolve_members(record)
+      .map((member) =>
+        report_input(member.job_name, member.job_path as string, member.record as RunRecord)
+      ),
+    historical_runs
   }
   write_atomic(path.join(run_dir, 'members.json'), JSON.stringify(members_file, null, 2))
 
@@ -343,5 +361,20 @@ export async function campaign_report(
       invocation.timed_out,
       error ?? ''
     )
+  }
+}
+
+/** Both groups expose the same outputs to the script after validation. */
+function report_input(job: string, job_path: string, record: RunRecord): CampaignMembersFileMember {
+  const { run_id, submission_id } = record
+  return {
+    run_id,
+    job,
+    params: all_params(record),
+    target_cluster: recorded_target(record),
+    submission_id,
+    report: primary_report_path(job_path, run_id),
+    attachments: attachment_count(job_path, run_id) > 0 ? attachment_dir(job_path, run_id) : null,
+    data: data_available(job_path, record) ? data_dir(job_path, run_id) : null
   }
 }

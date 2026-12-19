@@ -87,6 +87,13 @@ export interface RunDeploy {
   error?: string
 }
 
+/** An existing job run included in a campaign report (§8.3). */
+export interface HistoricalRun {
+  job: string
+  run_id: number
+  started_at: string
+}
+
 /** A run a campaign dispatched, by its id in its job's folder. */
 export interface CampaignMember {
   /** The call's current run. */
@@ -137,10 +144,11 @@ export interface CampaignRecord {
   by: Trigger
   started_at: string
   params: Params
-  /** How many instances the plan produced. */
+  /** How many new calls the plan requested. */
   planned: number
   /** What actually launched; the rest are in `launch_failures`. */
   members: CampaignMember[]
+  historical_runs?: HistoricalRun[]
   launch_failures: LaunchFailure[]
   report?: CampaignReport
   /** The campaign's own report is locked, as a job run's can be (§7.3.3). */
@@ -149,7 +157,7 @@ export interface CampaignRecord {
   mail?: RunMail
 }
 
-/** One succeeded member, as `members.json` lists it. */
+/** One successful member or historical run, as `members.json` lists it. */
 export interface CampaignMembersFileMember {
   run_id: number
   job: string
@@ -172,6 +180,7 @@ export interface CampaignMembersFile {
   campaign: string
   params: Params
   members: CampaignMembersFileMember[]
+  historical_runs: CampaignMembersFileMember[]
 }
 
 /**
